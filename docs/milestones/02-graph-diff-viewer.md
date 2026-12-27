@@ -9,7 +9,7 @@ A standalone page where you drop two versions of a Blueprint and see the graph d
 - [x] Check if ueblueprint 3.0.0 can be read-only: no. Moving, linking, pasting and typing are built into every node and pin, with no way to turn them off
 - [x] Measure a graph of 1,000 nodes: about 20 seconds to open in ueblueprint. With our own code: about 1 second, then 60 frames per second in Chromium and Firefox, and about 20 in WebKit without a graphics card
 - [x] Draw the graphs with our own SVG code instead
-- [ ] Compare some drawn graphs with the Unreal editor. This needs screenshots from the editor
+- [x] Compare a drawn graph with the Unreal editor, using the picture that a public project publishes of its own Blueprint. Same nodes, wires and positions. The names of pins, the titles, the first row of events and "Set" nodes, and the size of comment titles were corrected
 
 ## Compare
 

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { diffModels, type GraphDiff, type ModelDiff, type NodeDiff } from '../../src/diff/diff';
+import { readable } from '../../src/diff/names';
 import type { Model } from '../../src/model';
 import { load } from './models';
 
@@ -26,8 +27,8 @@ test('a file compared with itself has no change', () => {
 });
 
 test('finds a moved node, and only that', () => {
-  const d = edited((m) => (find(m, 'Event Begin Play').x += 16));
-  expect(d.graphs.flatMap(states)).toEqual(['moved Event Begin Play']);
+  const d = edited((m) => (find(m, 'Event BeginPlay').x += 16));
+  expect(d.graphs.flatMap(states)).toEqual(['moved Event BeginPlay']);
   expect(graph(d, 'EventGraph').state).toBe('moved');
 });
 
@@ -35,7 +36,7 @@ test('finds a changed default value', () => {
   let name = '';
   const d = edited((m) => {
     const pin = m.graphs.flatMap((g) => g.nodes).flatMap((n) => n.pins).find((p) => p.default === '0.5' || p.type.category === 'real')!;
-    name = pin.label ?? pin.name;
+    name = pin.label ?? readable(pin.name);
     pin.default = '42.0';
   });
   const changed = d.graphs.flatMap((g) => g.nodes).filter((n) => n.state !== 'same');
@@ -45,14 +46,14 @@ test('finds a changed default value', () => {
 
 test('finds a removed link, a removed node and a new comment text', () => {
   const link = edited((m) => {
-    const from = find(m, 'Event Begin Play');
+    const from = find(m, 'Event BeginPlay');
     const pin = from.pins.find((p) => p.links?.length)!;
     const [other] = pin.links!.splice(0, 1);
     const target = m.graphs[0]!.nodes.find((n) => n.name === other!.node)!.pins.find((p) => p.id === other!.pin)!;
     target.links = target.links!.filter((l) => l.node !== from.name);
   });
   expect(graph(link, 'EventGraph').links.filter((l) => l.state !== 'same').map((l) => l.state)).toEqual(['removed']);
-  expect(node(graph(link, 'EventGraph'), 'Event Begin Play').state).toBe('changed');
+  expect(node(graph(link, 'EventGraph'), 'Event BeginPlay').state).toBe('changed');
   expect(link.graphs.flatMap(states)).toHaveLength(2);
 
   const gone = edited((m) => m.graphs[0]!.nodes.splice(m.graphs[0]!.nodes.indexOf(find(m, 'Direção do movemento atual')), 1));

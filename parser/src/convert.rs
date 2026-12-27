@@ -20,6 +20,7 @@ const NODE_NOISE: &[&str] = &[
     "bUserSetEnabledState", "bCommentBubbleVisible", "bCommentBubblePinned", "bCommentBubbleVisible_InDetailsPanel",
     "AdvancedPinDisplay", "ErrorType", "ErrorMsg", "bHasCompilerMessage", "NodeUpgradeMessage",
 ];
+const ENGINE_EVENTS: &[&str] = &["BeginPlay", "ActorBeginOverlap", "ActorEndOverlap", "AnyDamage", "PointDamage", "RadialDamage"];
 const COMPONENT_NOISE: &[&str] = &["CreationMethod", "UCSSerializationIndex", "bNetAddressable"];
 
 struct Source<'a> {
@@ -347,6 +348,23 @@ impl<'a> Source<'a> {
         }
     }
 
+    /// The class that a call works on, for nodes that show their target like the editor does.
+    fn target(&self, n: &Object, parent: &str) -> Option<String> {
+        let pin = n.pins().iter().find(|p| p.name == "self" && !p.is_output() && !p.hidden)?;
+        Some(match pin.pin_type.sub_category_object {
+            0 if parent.is_empty() => self.asset.package.package_path().rsplit('/').next()?.to_string(),
+            0 => parent.to_string(),
+            class => names::class(&self.name(class)).to_string(),
+        })
+    }
+
+    /// Whether an event comes from an interface of this Blueprint, and not from its parent class.
+    fn is_interface(&self, event: &Object) -> bool {
+        let parent = event.prop("EventReference").and_then(|v| v.as_struct()).and_then(|s| s.get("MemberParent")).and_then(|v| v.as_object());
+        let list = self.asset.objects.iter().filter_map(|o| o.prop("ImplementedInterfaces"));
+        parent.is_some() && list.flat_map(|v| v.as_array().unwrap_or(&[])).filter_map(|v| v.as_struct()).any(|s| s.get("Interface").and_then(|v| v.as_object()) == parent)
+    }
+
     /// Title, and the second line that says what the node works on.
     fn title(&self, n: &Object) -> (String, String) {
         let text = |name: &str| self.text(n.prop(name));
@@ -365,7 +383,11 @@ impl<'a> Source<'a> {
                 let custom = text("CustomFunctionName");
                 let (name, parent) = member("EventReference");
                 let name = if custom.is_empty() { name } else { custom };
-                (format!("Event {}", names::readable(name.strip_prefix("Receive").unwrap_or(&name))), names::readable(&parent))
+                let name = name.strip_prefix("Receive").unwrap_or(&name);
+                // The engine gives these a name without spaces.
+                let name = if ENGINE_EVENTS.contains(&name) { name.to_string() } else { names::readable(name) };
+                let from = if self.is_interface(n) { format!("From {}", names::readable(&parent)) } else { String::new() };
+                (format!("Event {name}"), from)
             }
             "K2Node_CustomEvent" => (text("CustomFunctionName"), "Custom Event".into()),
             "K2Node_ComponentBoundEvent" => plain(format!("{} ({})", names::readable(&text("DelegatePropertyName")), text("ComponentPropertyName"))),
@@ -414,7 +436,7 @@ impl<'a> Source<'a> {
             "AnimStateNode" | "AnimStateConduitNode" => (object("BoundGraph"), "State".into()),
             _ if n.prop("FunctionReference").is_some() => {
                 let (name, parent) = member("FunctionReference");
-                (names::readable(&name), on(&parent))
+                (names::readable(&name), self.target(n, &parent).map(|t| on(&t)).unwrap_or_default())
             }
             _ => plain(names::readable(short)),
         }

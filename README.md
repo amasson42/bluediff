@@ -2,7 +2,7 @@
 
 Shows Unreal Engine Blueprint diffs as graphs, inside the commit and pull request pages of Gitea, Forgejo and GitLab.
 
-**In development.** It works in Gitea from 1.19, in Forgejo from 1.21 and in GitLab. The drawn graphs have not been compared with the Unreal editor yet. See the [milestones](docs/milestones/README.md) and the [design](docs/DESIGN.md).
+**In development.** It works in Gitea from 1.19, in Forgejo from 1.21 and in GitLab. See the [milestones](docs/milestones/README.md) and the [design](docs/DESIGN.md).
 
 ## Install in a forge
 

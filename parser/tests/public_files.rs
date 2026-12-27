@@ -166,7 +166,7 @@ fn default_events() {
     let m = load("5.0_BP_Actor_Simple.uasset");
     assert_eq!((m.engine.as_str(), m.blueprint.name.as_str(), m.blueprint.parent.as_str()), ("5.0.3", "BP_Actor_Simple", "/Script/Engine.Actor"));
     assert_eq!(m.graphs[0].kind, GraphKind::Event);
-    let begin = node(&m, "Event Begin Play");
+    let begin = node(&m, "Event BeginPlay");
     assert_eq!(begin.enabled_state, "Disabled");
     assert!(begin.pins.iter().any(|p| p.name == "then" && p.output && p.r#type.category == "exec"));
     let tick = node(&m, "Event Tick");
@@ -222,4 +222,23 @@ fn comments_and_reroutes() {
     let knot = load("5.3_Helm_BP.uasset");
     let knot = nodes(&knot).find(|n| n.class == "K2Node_Knot").unwrap();
     assert_eq!(knot.pins.len(), 2);
+}
+
+/// What the Unreal editor shows for this Blueprint, in the picture that its project publishes:
+/// https://github.com/videofeedback/Unreal_Engine_SerialCOM_Plugin/blob/main/images/serialcom_blueprint_example_01.png
+#[test]
+fn titles_match_the_editor() {
+    let m = load("5.1_BP_SerialCom.uasset");
+    for (title, subtitle) in [
+        ("Event BeginPlay", ""),
+        ("Event End Play", ""),
+        ("Enable Input", "Target is Actor"),
+        ("Get Player Controller", ""),
+        ("Print String", ""),
+        ("Flush", "Target is Serial Com"),
+        ("Branch", ""),
+        ("Space Bar", ""),
+    ] {
+        assert_eq!(node(&m, title).subtitle, subtitle, "{title}");
+    }
 }

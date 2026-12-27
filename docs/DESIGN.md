@@ -91,7 +91,7 @@ Rules:
 
 - Include comment boxes, reroute nodes and graphs inside collapsed nodes.
 - Properties equal to their default are missing from the file. A node with no stored position is at 0.
-- Titles come from the class and member names, cleaned up: `K2_SetActorLocation` becomes "Set Actor Location". Display names that a project sets in its own C++ code are not in the file, so they are not shown.
+- Titles come from the class and member names, cleaned up: `K2_SetActorLocation` becomes "Set Actor Location". Display names that a project sets in its own C++ code are not in the file, so they are not shown. A call says "Target is …" when its target pin is visible, like the editor.
 - Every link is stored on both of its ends. If the two ends disagree, show the graph with a warning.
 
 ## Diff
@@ -108,6 +108,7 @@ Rules:
 - Green for added, red for removed, amber for changed, a quiet style for moved. An icon repeats the meaning of each colour.
 - A list of changes, such as "Default of Duration changed 1.0 → 2.0". A click goes to the node.
 - A list of graphs, with the changed ones first.
+- Looks like the Unreal editor: same positions and row heights, so that wires run the same way, same names for pins, and comment titles in the size the author chose. This was checked with the editor's own picture of a public Blueprint. Colours are not copied where they would hide the colours of the changes: comment boxes are always grey.
 - Read-only: zoom and pan work; moving, linking, deleting and pasting do not.
 - Unknown node types still appear, with their pins and a title made from their class name.
 - Follows the forge's light or dark theme.

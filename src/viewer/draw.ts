@@ -1,7 +1,7 @@
 // Draws one graph as SVG. Text from the file only goes through `textContent`, never HTML.
 
 import type { GraphDiff, LinkDiff, LinkEnd } from '../diff/diff';
-import { bounds, layoutGraph, type Box, type NodeBox, type PinBox, type Side } from './layout';
+import { bounds, layoutGraph, LINE, type Box, type NodeBox, type PinBox, type Side } from './layout';
 
 export interface DrawnNode {
   box: NodeBox;
@@ -58,7 +58,7 @@ function categoryClass(category: string): string {
 function drawNode(box: NodeBox): SVGGElement {
   const { x, y, width, height, state, shape } = box;
   const name = `${box.node.title}${NAMES[state] ? `, ${NAMES[state]}` : ''}`;
-  const g = svg('g', { class: `node ${shape} ${state} ${headerKind(box)}`, 'data-node': box.diff.id });
+  const g = svg('g', { class: `node ${shape} ${state} ${headerKind(box)} ${box.node.enabledState === 'Disabled' ? 'disabled' : ''}`, 'data-node': box.diff.id });
   g.append(svg('title', {}, name));
 
   if (shape === 'knot') {
@@ -69,21 +69,30 @@ function drawNode(box: NodeBox): SVGGElement {
   }
 
   g.append(svg('rect', { class: 'body', x, y, width, height, rx: 6 }));
-  if (box.header) {
+  if (shape === 'set') {
+    g.append(svg('text', { class: 'title', x: x + width / 2, y: y + 19 }, box.title));
+  } else if (box.header) {
     g.append(svg('path', { class: 'header', d: `M${x} ${y + box.header}V${y + 6}a6 6 0 0 1 6 -6H${x + width - 6}a6 6 0 0 1 6 6V${y + box.header}Z` }));
-    g.append(svg('text', { class: 'title', x: x + 10, y: y + 19 }, box.title));
+    if (shape === 'comment') g.append(...box.lines.map((line, i) => commentLine(box, line, i)));
+    else g.append(svg('text', { class: 'title', x: x + 10, y: y + 19 }, box.title));
     if (box.subtitle) g.append(svg('text', { class: 'subtitle', x: x + 10, y: y + 36 }, box.subtitle));
   } else if (shape === 'compact') {
     g.append(svg('text', { class: 'symbol', x: x + width / 2, y: y + height / 2 + 6 }, box.title));
   }
   for (const pin of box.pins) drawPin(g, box, pin);
-  if (box.more) g.append(svg('text', { class: 'more', x: x + 12, y: y + height - 8 }, `${box.more} more`));
+  box.notes.forEach((note, i) => g.append(svg('text', { class: 'more', x: x + 12, y: y + height - 8 - (box.notes.length - 1 - i) * 18 }, note)));
   if (state !== 'same') {
     g.append(svg('rect', { class: 'outline', x: x - 2, y: y - 2, width: width + 4, height: height + 4, rx: 8 }));
     g.append(svg('circle', { class: 'badge', cx: x + width, cy: y, r: 10 }));
     g.append(svg('text', { class: 'badge-text', x: x + width, y: y + 5 }, BADGES[state] ?? ''));
   }
   return g;
+}
+
+function commentLine({ x, y, fontSize }: NodeBox, line: string, i: number): SVGTextElement {
+  const text = svg('text', { class: 'title', x: x + 10, y: y + 6 + fontSize * (i * LINE + 1) }, line);
+  text.style.fontSize = `${fontSize}px`;
+  return text;
 }
 
 function headerKind({ node, shape }: NodeBox): string {
@@ -97,13 +106,15 @@ function headerKind({ node, shape }: NodeBox): string {
 function drawPin(g: SVGGElement, box: NodeBox, p: PinBox) {
   const { x, y, pin } = p;
   const out = pin.output;
-  if (p.diff.state !== 'same') {
+  const corner = out && y < box.y + box.header;
+  if (p.diff.state !== 'same' && !corner) {
     const half = box.width / 2;
     g.append(svg('rect', { class: `pin-mark ${p.diff.state}`, x: out ? box.x + half : box.x + 1, y: y - 11, width: half - 1, height: 22, rx: 3 }));
   }
   const linked = pin.links?.length ? 'linked' : '';
   const classes = `pin ${categoryClass(pin.type.category)} ${linked}`;
   if (pin.type.category === 'exec') g.append(svg('path', { class: classes, d: `M${x - 5} ${y - 5}h5l5 5l-5 5h-5Z` }));
+  else if (corner) g.append(svg('rect', { class: classes, x: x - 4, y: y - 4, width: 8, height: 8, rx: 1 }));
   else if (pin.type.container) g.append(svg('rect', { class: classes, x: x - 5, y: y - 5, width: 10, height: 10, rx: 2 }));
   else g.append(svg('circle', { class: classes, cx: x, cy: y, r: 5 }));
 

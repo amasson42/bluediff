@@ -13,7 +13,7 @@
 - [x] Larger public Blueprints for 5.2, 5.3 and 5.5 to 5.9, with their [sources and licenses](../../parser/tests/assets/NOTICE.md)
 - [x] Larger Blueprints for 5.0, 5.1 and 5.4 in the repository: 97, 90 and 192 nodes
 - [x] Variables compared with the text that Unreal copies (66 variables, 5.9)
-- [ ] Nodes and pins compared with the text that Unreal copies with Ctrl+C
+- [ ] Nodes and pins compared with the text that Unreal copies with Ctrl+C. The test is ready: it reads any `.txt` file next to the Blueprint of the same name. The text itself has to come from the editor
 
 ## Build
 

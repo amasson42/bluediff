@@ -1,6 +1,7 @@
 // Compares two versions of a Blueprint. Works on the model only: nothing here knows about the page.
 
 import type { Component, Entry, Graph, Model, Node, Pin, Variable } from '../model';
+import { readable } from './names';
 
 export type State = 'added' | 'removed' | 'changed' | 'moved' | 'same';
 
@@ -241,7 +242,7 @@ export function sameValue(value = ''): string {
 }
 
 export function pinName(pin: Pin): string {
-  return pin.label || pin.name;
+  return pin.label || readable(pin.name);
 }
 
 function diffLinks(before: Graph | undefined, after: Graph | undefined, single: boolean): LinkDiff[] {
@@ -317,6 +318,3 @@ function table(title: string, columns: string[], before: Map<string, string[]>, 
 }
 
 /** "bIsPureFunc" becomes "Is Pure Func". */
-export function readable(name: string): string {
-  return name.replace(/^b(?=[A-Z])/, '').replace(/([a-z0-9])(?=[A-Z])/g, '$1 ');
-}

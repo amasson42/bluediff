@@ -4,6 +4,9 @@ services:
     image: mcr.microsoft.com/playwright:v1.66.1-noble
     profiles: [tests]
     init: true
+    # A browser that crashes would leave gigabytes in the project folder.
+    ulimits:
+      core: 0
     user: ${TEST_USER:-1000:1000}
     working_dir: /workspace
     environment:

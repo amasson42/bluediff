@@ -39,9 +39,9 @@ Checked by running it: the parser, on 261 public Blueprints and on damaged files
 
 Checked on real servers, in private repositories: the last release of each Gitea series from 1.19 to 28.5, and Forgejo 1.21, 7, 10, 11, 13, 15, 16 and 17, in Chromium, Firefox and WebKit. LFS on S3, on S3 with `SERVE_DIRECT`, and a forge under a sub-path, on the newest versions only.
 
-Also on real servers: GitLab 16.11 (extension only), 17.1, 18.11 and 19.7, with files in git, in LFS on disk, and on 19.7 in LFS on S3 and under a sub-path. All in Chromium, and 18.11 also in Firefox and WebKit. The extension in Chromium on these and on Gitea and Forgejo, with a shorter test in Firefox.
+Also on real servers: GitLab 16.11 (extension only), 17.1, 18.11 and 19.7, with files in git, in LFS on disk, and on 19.7 in LFS on S3 and under a sub-path. All in Chromium, and 18.11 and the sub-path also in Firefox and WebKit. The extension in Chromium on these and on Gitea and Forgejo, with a shorter test in Firefox.
 
-**Not run yet:** the browser's own permission window, which a test cannot click, Safari itself, and a comparison of the drawn graphs with the Unreal editor.
+**Not run yet:** the browser's own permission window, which a test cannot click, Safari itself, and a comparison of nodes and pins with the text that Unreal copies. The drawing was compared with one picture of the editor, of a large event graph.
 
 ## The earlier plan
 

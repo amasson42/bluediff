@@ -320,3 +320,25 @@ test('says when the parser cannot be loaded', async ({ page }) => {
   await choose(page, '5.0_BP_Actor_Empty.uasset');
   await expect(error(page)).toHaveAttribute('data-code', 'parser_not_loaded');
 });
+
+test('looks like the Unreal editor', async ({ page }) => {
+  // Compared with the editor's own picture of this Blueprint: images/serialcom_blueprint_example_01.png in the project it comes from.
+  await open(page, '5.1_BP_SerialCom.uasset');
+  await item(page, 'EventGraph').click();
+  const node = (title: string) => page.locator('.node', { has: page.locator('.title', { hasText: new RegExp(`^${title}$`) }) }).first();
+  await expect(node('SET').locator('.label')).toHaveText(['My Serial Port']);
+  await expect(node('Branch').locator('.label')).toHaveText(['Condition', 'True', 'False']);
+  await expect(node('Print String')).toContainText('Development only');
+  await expect(page.locator('.comment', { hasText: 'PRINT IN UE' }).locator('.title')).toHaveText(['PRINT IN UE AND SEND STRING', 'TO SERIAL PORT']);
+  // The event's square is in its title, and the white wires between these nodes are straight.
+  await expect(node('Event BeginPlay').locator('rect.pin.t-delegate')).toHaveCount(1);
+  const pinHeight = (title: string) => node(title).locator('path.pin.t-exec').first().evaluate((e) => Number(/^M\S+ (\S+?)h/.exec(e.getAttribute('d')!)![1]));
+  expect(await pinHeight('Event BeginPlay')).toBe(await pinHeight('Enable Input'));
+  // Into SET, through Flush, to Println.
+  const row = (await pinHeight('SET')) + 5;
+  const straight = await page.locator('path.link.t-exec').evaluateAll((all, y) => all.filter((e) => {
+    const [, from, to] = /^M\S+ (\S+?)C.* (\S+)$/.exec(e.getAttribute('d')!)!;
+    return Number(from) === y && Number(to) === y;
+  }).length, row);
+  expect(straight).toBeGreaterThanOrEqual(3);
+});

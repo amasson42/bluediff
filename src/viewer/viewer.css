@@ -72,6 +72,8 @@ text { fill: var(--text); font: 12px system-ui, sans-serif; }
 .title { font: 600 13px system-ui, sans-serif; fill: #fff; }
 .subtitle { font-size: 11px; fill: #ffffffd0; }
 .normal { --head: #4b5560; } .event { --head: #9b1c1c; } .call { --head: #1f5f99; } .pure { --head: #2f6f45; } .entry { --head: #6a3d9a; }
+.set .title { text-anchor: middle; fill: var(--text); }
+.node.disabled > :not(.outline, .badge, .badge-text) { opacity: .55; }
 .symbol { font: 600 16px system-ui, sans-serif; text-anchor: middle; fill: var(--quiet); }
 .comment .body { fill: color-mix(in srgb, var(--text) 5%, transparent); stroke: var(--quiet); stroke-opacity: .5; }
 .comment .header { fill: color-mix(in srgb, var(--text) 14%, transparent); }

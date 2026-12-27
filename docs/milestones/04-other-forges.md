@@ -24,4 +24,4 @@ For forges that cannot load a custom script, and for users who do not manage the
 
 ## Next forges
 
-- [ ] Choose from real demand, for example Bitbucket Data Center, Gogs or OneDev
+- [x] Choose from real demand: none needed for now (December 2026). The [guide](../ADAPTERS.md) explains how to add one later
