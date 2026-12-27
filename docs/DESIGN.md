@@ -25,7 +25,7 @@ Git shows a changed `.uasset` as "binary file changed", so Blueprint changes can
 
 **How to use this spec**
 
-Treat every decision as settled unless it is listed under [Open questions](#open-questions). Build in the order of the milestones. The forge behaviour described here was checked in the source code of Gitea and Forgejo in December 2026, but nothing has been run yet.
+Treat every decision as settled unless it is listed under [Open questions](#open-questions). Build in the order of the milestones. The forge behaviour described here was checked in the source code of Gitea and Forgejo in December 2026, but nothing has been run inside a real forge yet.
 
 ## How it works
 
@@ -157,7 +157,7 @@ The `.diff` file contains the full content of binary files stored outside LFS, s
 
 - The script runs in every forge page with the user's login. Whoever controls its files can act as any user who opens a page. The install guide must say so, and the files are served by the forge itself, never from another site.
 - The script only reads. It sends nothing to the forge or to any other server.
-- Every Blueprint is untrusted, since anyone who can push can submit one. The parser runs in a worker with a time limit and a size limit, and is fuzz tested.
+- Every Blueprint is untrusted, since anyone who can push can submit one. The parser runs in a worker with a time limit and a size limit, and is fuzz tested. Limits: 64 MB per file, 10 seconds, 1 GB of memory, and 4 files at a time.
 - Names, comments and text from a file are shown as plain text, never as HTML.
 - If Bluediff fails, the forge's page keeps working as before.
 

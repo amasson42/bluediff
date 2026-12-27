@@ -38,9 +38,9 @@ Not chosen: the parser in uasset-reader-js, which guesses pins by scanning bytes
 
 Checked in December 2026 by reading source code: page markers, download addresses and S3 behaviour in Gitea and Forgejo, Gitea 28's script security policy, and what each parser reads.
 
-Checked by running it: the parser, on 74 public Blueprints and on damaged files.
+Checked by running it: the parser, on 74 public Blueprints and on damaged files, and as WebAssembly in Chromium, Firefox and WebKit, on a page with the same script policy as Gitea 28.
 
-**Not run yet:** the parser as WebAssembly in a browser, the drawing library in read-only mode, and anything inside a real Gitea or Forgejo.
+**Not run yet:** the drawing library in read-only mode, and anything inside a real Gitea or Forgejo.
 
 ## The earlier plan
 

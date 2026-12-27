@@ -1,6 +1,6 @@
 # 1. Read Blueprints in the browser
 
-**Done when:** for test Blueprints from every version from 5.0 to 5.9, a web page lists the graphs, nodes, pins, default values and links, and every link is found on both of its ends.
+**Done when:** for test Blueprints from every version from 5.0 to 5.9, a web page lists the graphs, nodes, pins, default values and links, and every link is found on both of its ends. This works in Chromium, Firefox and WebKit. What is left are the two unticked test file tasks.
 
 ## Test the parser first
 
@@ -17,8 +17,8 @@
 
 ## Build
 
-- [ ] Compile the parser to WebAssembly
-- [ ] Run it in a web worker loaded from its own file. Gitea 28's security policy blocks WebAssembly in the page itself; a worker loaded from a file follows its own policy. It also keeps the page responsive
+- [x] Compile the parser to WebAssembly: 430 KB, 137 KB compressed
+- [x] Run it in a web worker loaded from its own file. Gitea 28's security policy blocks WebAssembly in the page itself; a worker loaded from a file follows its own policy. It also keeps the page responsive
 - [x] Output for each graph: node ID, class, title, position, size, comment, pins (ID, name, direction, type, default value, hidden), links
 - [x] Include comment boxes, reroute nodes, and graphs inside collapsed nodes
 - [x] Also output variables, components and class defaults
@@ -26,5 +26,5 @@
 
 ## Safety
 
-- [ ] Time and size limit per file; a file that hangs only stops its worker
+- [x] Time and size limit per file; a file that hangs only stops its worker. Limits: 64 MB, 10 seconds, 1 GB of memory, and 4 files at a time
 - [x] Fuzz the parser, since anyone who can push can submit a file. `cargo test` does it for 5 seconds; `BLUEDIFF_FUZZ_SECONDS` makes it longer
