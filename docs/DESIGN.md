@@ -31,6 +31,8 @@ Treat every decision as settled unless it is listed under [Open questions](#open
 
 Bluediff is a set of static files: a script, a viewer and a parser. The forge serves them and loads the script in its pages. There is no separate server, database or login.
 
+If a part of the project ever needs a server, it runs in Docker, with its setup in this repository. Today that is only the standalone page: `docker compose up -d --build`.
+
 ```mermaid
 flowchart LR
   page[Forge page] --> script[Bluediff script]
@@ -55,9 +57,11 @@ The forge decides what the user can read, as for any other download. No file lea
 | Page script and viewer | TypeScript, built with Vite | Runs in the page. The script stays small, and the viewer loads only when a graph is opened |
 | Parser | [rust-uasset](https://github.com/tera8m4/rust-uasset) (MIT-0), compiled to WebAssembly | Reads nodes, pins, default values, links and comments from UE 4.21 to 5.9, and works from memory. The repository holds a [copy with small fixes](../parser/vendor/rust-uasset/BLUEDIFF.md) |
 | Parser host | Web worker loaded from its own file | Gitea 28's security policy blocks WebAssembly in the page, but a worker loaded from a file follows its own policy. A slow or broken file cannot freeze the page |
-| Graph drawing | [ueblueprint](https://github.com/barsdeveloper/ueblueprint) (MIT) | Draws graphs like the Unreal editor from Unreal's copy-paste text. No longer developed, so Bluediff keeps its own copy |
+| Graph drawing | Our own SVG code | Read-only, fast with 1,000 nodes, and shows the changes directly on the nodes, pins and links |
 
-Both tools stay at a fixed version. The parser passed its first test on 74 public Blueprints. If the drawing library fails its own, the fallback is our own SVG renderer, from the same data.
+The parser stays at a fixed version. It passed its first test on 74 public Blueprints.
+
+[ueblueprint](https://github.com/barsdeveloper/ueblueprint) was the first choice for drawing. It was dropped after a test: it is an editor with no read-only mode, it needed about 20 seconds to open 1,000 nodes, and it only reads Unreal's copy-paste text.
 
 ## Supported assets and versions
 

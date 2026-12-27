@@ -1,0 +1,140 @@
+// Draws one graph as SVG. Text from the file only goes through `textContent`, never HTML.
+
+import type { GraphDiff, LinkDiff, LinkEnd } from '../diff/diff';
+import { bounds, layoutGraph, type Box, type NodeBox, type PinBox, type Side } from './layout';
+
+export interface DrawnNode {
+  box: NodeBox;
+  element: SVGGElement;
+}
+
+export interface DrawnLink {
+  box: Box;
+  element: SVGElement;
+}
+
+export interface Drawing {
+  root: SVGGElement;
+  nodes: Map<string, DrawnNode>;
+  links: DrawnLink[];
+  bounds?: Box;
+}
+
+const BADGES: Record<string, string> = { added: '+', removed: '−', changed: '≠', moved: '↔' };
+const NAMES: Record<string, string> = { added: 'Added', removed: 'Removed', changed: 'Changed', moved: 'Moved' };
+
+export function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number> = {}, ...children: (Node | string)[]): SVGElementTagNameMap[K] {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value));
+  element.append(...children);
+  return element;
+}
+
+export function drawGraph(graph: GraphDiff, side: Side): Drawing {
+  const boxes = layoutGraph(graph, side);
+  const nodes = new Map(boxes.map((box) => [box.diff.id, { box, element: drawNode(box) }]));
+  const links: DrawnLink[] = [];
+  for (const link of graph.links) {
+    if ((side === 'before' && link.state === 'added') || (side === 'after' && link.state === 'removed')) continue;
+    const drawn = drawLink(link, nodes);
+    if (drawn) links.push(drawn);
+  }
+  const layer = (name: string, elements: SVGElement[]) => svg('g', { class: name }, ...elements);
+  const comments = boxes.filter((b) => b.shape === 'comment');
+  const others = boxes.filter((b) => b.shape !== 'comment');
+  const elements = (list: NodeBox[]) => list.map((b) => nodes.get(b.diff.id)!.element);
+  return {
+    root: svg('g', {}, layer('comments', elements(comments)), layer('links', links.map((l) => l.element)), layer('nodes', elements(others))),
+    nodes,
+    links,
+    bounds: bounds(boxes),
+  };
+}
+
+function categoryClass(category: string): string {
+  return `t-${category.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+}
+
+function drawNode(box: NodeBox): SVGGElement {
+  const { x, y, width, height, state, shape } = box;
+  const name = `${box.node.title}${NAMES[state] ? `, ${NAMES[state]}` : ''}`;
+  const g = svg('g', { class: `node ${shape} ${state} ${headerKind(box)}`, 'data-node': box.diff.id });
+  g.append(svg('title', {}, name));
+
+  if (shape === 'knot') {
+    const category = box.pins[0]?.pin.type.category ?? '';
+    g.append(svg('circle', { class: `dot ${categoryClass(category)}`, cx: x + 16, cy: y + 12, r: 6 }));
+    if (state !== 'same') g.append(svg('circle', { class: 'outline', cx: x + 16, cy: y + 12, r: 11 }));
+    return g;
+  }
+
+  g.append(svg('rect', { class: 'body', x, y, width, height, rx: 6 }));
+  if (box.header) {
+    g.append(svg('path', { class: 'header', d: `M${x} ${y + box.header}V${y + 6}a6 6 0 0 1 6 -6H${x + width - 6}a6 6 0 0 1 6 6V${y + box.header}Z` }));
+    g.append(svg('text', { class: 'title', x: x + 10, y: y + 19 }, box.title));
+    if (box.subtitle) g.append(svg('text', { class: 'subtitle', x: x + 10, y: y + 36 }, box.subtitle));
+  } else if (shape === 'compact') {
+    g.append(svg('text', { class: 'symbol', x: x + width / 2, y: y + height / 2 + 6 }, box.title));
+  }
+  for (const pin of box.pins) drawPin(g, box, pin);
+  if (box.more) g.append(svg('text', { class: 'more', x: x + 12, y: y + height - 8 }, `${box.more} more`));
+  if (state !== 'same') {
+    g.append(svg('rect', { class: 'outline', x: x - 2, y: y - 2, width: width + 4, height: height + 4, rx: 8 }));
+    g.append(svg('circle', { class: 'badge', cx: x + width, cy: y, r: 10 }));
+    g.append(svg('text', { class: 'badge-text', x: x + width, y: y + 5 }, BADGES[state] ?? ''));
+  }
+  return g;
+}
+
+function headerKind({ node, shape }: NodeBox): string {
+  if (shape !== 'normal') return '';
+  if (/Event|InputAction|InputKey/.test(node.class)) return 'event';
+  if (/FunctionEntry|FunctionResult|Tunnel/.test(node.class)) return 'entry';
+  if (node.pins.some((p) => p.type.category === 'exec')) return /Call|VariableSet/.test(node.class) ? 'call' : 'flow';
+  return 'pure';
+}
+
+function drawPin(g: SVGGElement, box: NodeBox, p: PinBox) {
+  const { x, y, pin } = p;
+  const out = pin.output;
+  if (p.diff.state !== 'same') {
+    const half = box.width / 2;
+    g.append(svg('rect', { class: `pin-mark ${p.diff.state}`, x: out ? box.x + half : box.x + 1, y: y - 11, width: half - 1, height: 22, rx: 3 }));
+  }
+  const linked = pin.links?.length ? 'linked' : '';
+  const classes = `pin ${categoryClass(pin.type.category)} ${linked}`;
+  if (pin.type.category === 'exec') g.append(svg('path', { class: classes, d: `M${x - 5} ${y - 5}h5l5 5l-5 5h-5Z` }));
+  else if (pin.type.container) g.append(svg('rect', { class: classes, x: x - 5, y: y - 5, width: 10, height: 10, rx: 2 }));
+  else g.append(svg('circle', { class: classes, cx: x, cy: y, r: 5 }));
+
+  const side = out ? 'out' : 'in';
+  const label = svg('text', { class: `label ${side}`, x: out ? x - 12 : x + 12, y: y + 4 }, p.label);
+  if (p.value) label.append(svg('tspan', { class: 'value', dx: p.label ? 8 : 0 }, p.value), svg('title', {}, p.fullValue));
+  if (p.label || p.value) g.append(label);
+}
+
+function drawLink(link: LinkDiff, nodes: Map<string, DrawnNode>): DrawnLink | undefined {
+  const from = endOf(link.from, nodes);
+  const to = endOf(link.to, nodes);
+  if (!from || !to) return undefined;
+  // Like the editor: links that go backwards make a wider turn.
+  const back = to.x < from.x;
+  const reach = Math.min(back ? 220 : 400, 24 + Math.abs(to.x - from.x) * 0.5 + (back ? Math.abs(to.y - from.y) * 0.3 : 0));
+  const d = `M${from.x} ${from.y}C${from.x + reach} ${from.y} ${to.x - reach} ${to.y} ${to.x} ${to.y}`;
+  const left = Math.min(from.x, to.x - reach);
+  const top = Math.min(from.y, to.y);
+  return {
+    box: { x: left, y: top, width: Math.max(to.x, from.x + reach) - left, height: Math.abs(to.y - from.y) + 1 },
+    element: svg('path', { class: `link ${link.state} ${categoryClass(link.from.pin.type.category)}`, d }),
+  };
+}
+
+function endOf(end: LinkEnd, nodes: Map<string, DrawnNode>): { x: number; y: number } | undefined {
+  const box = nodes.get(end.node)?.box;
+  if (!box) return undefined;
+  const pin = box.pins.find((p) => p.diff.before === end.pin || p.diff.after === end.pin);
+  if (!pin) return undefined;
+  if (box.shape === 'knot') return pin;
+  return { x: pin.x + (end.pin.output ? 5 : -5), y: pin.y };
+}
+

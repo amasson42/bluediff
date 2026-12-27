@@ -6,31 +6,31 @@ A standalone page where you drop two versions of a Blueprint and see the graph d
 
 ## Test the drawing library first
 
-- [ ] Feed parser output to ueblueprint and compare the result with the Unreal editor
-- [ ] Make it read-only: keep zoom and pan, turn off moving, linking, deleting and pasting
-- [ ] Measure a graph of 1,000 nodes
-- [ ] If one of these fails, draw the graphs with our own SVG code instead
+- [x] Check if ueblueprint 3.0.0 can be read-only: no. Moving, linking, pasting and typing are built into every node and pin, with no way to turn them off
+- [x] Measure a graph of 1,000 nodes: about 20 seconds to open in ueblueprint. With our own code: about 1 second, then 60 frames per second in Chromium and Firefox, and about 20 in WebKit without a graphics card
+- [x] Draw the graphs with our own SVG code instead
+- [ ] Compare some drawn graphs with the Unreal editor. This needs screenshots from the editor
 
 ## Compare
 
-- [ ] Match graphs by name, nodes by their ID, and pins by their ID, then by name
-- [ ] Node states: added, removed, changed, moved only
-- [ ] Changes inside a node: default value, link, comment, function or variable it refers to
-- [ ] Files that were added or deleted: show the single version
-- [ ] Changes to variables, components and class defaults, as a before and after table
-- [ ] Test pairs with known changes
+- [x] Match graphs by name, nodes by their ID, and pins by their ID, then by name. Comment boxes that were made again are found by their text
+- [x] Node states: added, removed, changed, moved only
+- [x] Changes inside a node: default value, link, comment, function or variable it refers to
+- [x] Files that were added or deleted: show the single version
+- [x] Changes to variables, components and class defaults, as a before and after table
+- [x] Test pairs with known changes: edited copies, and real commits of public projects
 
 ## Show
 
-- [ ] Two views: side by side with linked zoom and pan, and a single graph with the changes on it
-- [ ] Green for added, red for removed, amber for changed, a quiet style for moved, plus an icon so colour is not the only sign
-- [ ] List of changes; a click goes to the node
-- [ ] List of graphs, with the changed ones first
-- [ ] Unknown node types still appear, with a title made from their class name
-- [ ] Light and dark themes
-- [ ] Show names and text from the file as plain text only, never as HTML
+- [x] Two views: side by side with linked zoom and pan, and a single graph with the changes on it
+- [x] Green for added, red for removed, amber for changed, a quiet style for moved, plus an icon so colour is not the only sign
+- [x] List of changes; a click goes to the node
+- [x] List of graphs, with the changed ones first
+- [x] Unknown node types still appear, with a title made from their class name
+- [x] Light and dark themes
+- [x] Show names and text from the file as plain text only, never as HTML
 
 ## Private test page
 
-- [ ] Drop one or two files; everything stays in the browser
-- [ ] Report that can be shared safely: engine version, node counts, errors, and no names from the project
+- [x] Drop one or two files; everything stays in the browser
+- [x] Report that can be shared safely: engine version, node counts, errors, and no names from the project

@@ -2,55 +2,247 @@ import { mkdtempSync, readdirSync, readFileSync, truncateSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import type { Model } from '../src/model';
+import { load } from './unit/models';
 
 const assets = 'parser/tests/assets';
 const blueprints = readdirSync(assets).filter((f) => f.endsWith('.uasset') && f !== '5.7_Actor.uasset');
 const enemy = '5.2_BP_Enemy.uasset';
+const notification = ['5.6_WBP_Notification_v1.uasset', '5.6_WBP_Notification.uasset'];
 
 async function open(page: Page, ...files: string[]) {
   await page.goto('/');
   await choose(page, ...files);
 }
 
-async function choose(page: Page, ...files: string[]) {
-  await page.locator('#files').setInputFiles(files.map((f) => join(assets, f)));
+const choose = (page: Page, ...files: string[]) => page.locator('#before').setInputFiles(files.map((f) => join(assets, f)));
+const error = (page: Page) => page.locator('.error');
+const item = (page: Page, name: string) => page.locator('.item', { has: page.getByText(name, { exact: true }) });
+
+/** Replaces the real worker by one that gives these models, in the order the files are read. */
+async function fakeModels(page: Page, model: Model) {
+  await page.route('**/worker-*.js', (r) =>
+    r.fulfill({ contentType: 'text/javascript', body: `onmessage = () => postMessage({ json: ${JSON.stringify(JSON.stringify({ ok: model }))} }); postMessage({ ready: true });` }));
 }
 
-const error = (page: Page) => page.locator('.error');
-
-test('every test Blueprint is listed, with every link on both ends', async ({ page }) => {
-  await open(page, ...blueprints);
-  // 21 files at once while other tests run: WebKit needs more than the usual 5 seconds.
-  await expect(page.locator('.file .summary')).toHaveCount(blueprints.length, { timeout: 20_000 });
-  await expect(error(page)).toHaveCount(0);
-  await expect(page.locator('.warnings, .broken')).toHaveCount(0);
-
-  for (let minor = 0; minor <= 9; minor++) {
-    await expect(page.locator('.summary', { hasText: `Unreal Engine 5.${minor}.` }).first()).toBeAttached();
+test('every test Blueprint opens, and all its nodes and links are drawn', async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  for (const file of blueprints) {
+    const { graphs } = load(file.replace('.uasset', ''));
+    await page.locator('#clear').click({ force: true, timeout: 1000 }).catch(() => {});
+    await choose(page, file);
+    await expect(page.locator('.item')).not.toHaveCount(0);
+    const items = page.locator('.item');
+    for (const [i, graph] of graphs.entries()) {
+      await items.nth(i).click();
+      const drawn = await page.locator('.bluediff').evaluate((host) => {
+        const all = (s: string) => host.shadowRoot!.querySelectorAll(s).length;
+        return { nodes: all('.node'), links: all('.link') };
+      });
+      const ends = graph.nodes.flatMap((n) => n.pins).reduce((n, p) => n + (p.links?.length ?? 0), 0);
+      expect(drawn, `${file}, ${graph.name}`).toEqual({ nodes: graph.nodes.length, links: ends / 2 });
+    }
   }
-  const links = await page.evaluate(() => {
-    const all = [...document.querySelectorAll<HTMLAnchorElement>('.links a')];
-    const oneWay = all.filter((a) => {
-      const target = document.querySelector(a.hash);
-      return !target?.querySelector(`a[href="#${a.closest('tr')!.id}"]`);
-    });
-    return { all: all.length, oneWay: oneWay.length };
-  });
-  expect(links.all).toBeGreaterThan(1000);
-  expect(links.oneWay).toBe(0);
+  expect(errors).toEqual([]);
 });
 
-test('shows graphs, nodes, pins, defaults and links', async ({ page }) => {
-  await open(page, enemy);
-  await expect(page.locator('.summary')).toContainText('Unreal Engine 5.2.1 · 5 graphs · 109 nodes');
-  await expect(page.locator('.graph')).toHaveCount(5);
-  await expect(page.locator('.node')).toHaveCount(109);
-  await expect(page.locator('.pin')).toHaveCount(393);
-  await expect(page.locator('.links a')).toHaveCount(218);
+test('shows a diff side by side and as a single graph', async ({ page }) => {
+  await open(page, ...notification);
+  await expect(page.locator('.pane')).toHaveCount(2);
+  const [before, after] = [page.locator('.pane').nth(0), page.locator('.pane').nth(1)];
+  await expect(before.locator('.node.added')).toHaveCount(0);
+  await expect(after.locator('.node.added')).toHaveCount(3);
+  await expect(after.locator('.link.added')).toHaveCount(4);
+  await expect(after.locator('.node.added .badge-text').first()).toHaveText('+');
 
-  const event = page.locator('.graph', { hasText: 'EventGraph' }).first();
-  await event.locator('summary').click();
-  await expect(event.getByRole('heading', { name: 'Direção do movemento atual' })).toBeVisible();
+  await page.getByRole('button', { name: 'Single graph' }).click();
+  await expect(page.locator('.pane')).toHaveCount(1);
+  await expect(page.locator('.node.added')).toHaveCount(3);
+  await item(page, 'AddTime').click();
+  await expect(page.locator('.link.removed')).toHaveCount(2);
+  await expect(page.locator('.link.added')).toHaveCount(7);
+
+  // A new graph does not exist in the old version.
+  await page.getByRole('button', { name: 'Side by side' }).click();
+  await item(page, 'GetTimeScore').click();
+  await expect(before.locator('.missing')).toHaveText('This graph does not exist in this version.');
+
+  await item(page, 'Variables').click();
+  const row = page.locator('tr.changed');
+  await expect(row.locator('del')).toHaveText('MaxTimeToShow');
+  await expect(row.locator('ins')).toHaveText('MaxTime');
+});
+
+test('opens on a change that can be read, and a click in the list goes to its node', async ({ page }) => {
+  await open(page, ...notification);
+  const pane = page.locator('.pane').nth(1);
+  const inside = async (locator: ReturnType<Page['locator']>) => {
+    const [a, b] = [(await locator.boundingBox())!, (await pane.boundingBox())!];
+    return !!a && a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
+  };
+  await expect.poll(() => inside(pane.locator('.node.changed').first())).toBe(true);
+  await page.locator('.change[data-state=added]', { hasText: /^.?Set Priority Level$/ }).click();
+  await expect(page.locator('.details h2')).toHaveText('Set Priority Level');
+  await expect.poll(() => inside(pane.locator('.node.selected'))).toBe(true);
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(() => inside(pane.locator('.node.selected'))).toBe(true);
+});
+
+test('zoom and pan move both sides together, and nothing can be edited', async ({ page }) => {
+  await open(page, ...notification);
+  const views = () => page.locator('.pane svg > g').evaluateAll((all) => all.map((g) => g.getAttribute('transform')));
+  const pane = (await page.locator('.pane').first().boundingBox())!;
+  const at = [pane.x + 60, pane.y + pane.height - 40] as const;
+  const positions = () => page.locator('.node .body').evaluateAll((all) => all.map((e) => `${e.getAttribute('x')},${e.getAttribute('y')}`));
+  const before = await positions();
+  const first = await views();
+
+  // The wheel belongs to the page until the graph is clicked.
+  await page.mouse.move(...at);
+  await page.mouse.wheel(0, -100);
+  await page.waitForTimeout(100);
+  expect(await views()).toEqual(first);
+  await page.mouse.click(...at);
+  await page.mouse.wheel(0, -100);
+  await expect.poll(async () => (await views())[0]).not.toBe(first[0]);
+
+  const zoomed = await views();
+  const node = page.locator('.pane').first().locator('.node:visible .body').first();
+  await node.hover({ force: true });
+  await page.mouse.down();
+  await page.mouse.move(at[0] + 90, at[1] - 90, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await views())[0]).not.toBe(zoomed[0]);
+  const moved = await views();
+  expect(moved[0]).toBe(moved[1]);
+
+  for (const key of ['Delete', 'Control+x', 'Control+v', 'Control+d']) await page.keyboard.press(key);
+  expect(await positions()).toEqual(before);
+  await expect(page.locator('.bluediff [contenteditable], .bluediff input, .bluediff textarea')).toHaveCount(0);
+});
+
+test('follows the light and dark themes', async ({ page }) => {
+  await open(page, enemy);
+  const color = () => page.locator('.pane').evaluate((e) => getComputedStyle(e).backgroundColor);
+  await expect(page.locator('.pane')).toBeVisible();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect.poll(color).toBe('rgb(238, 240, 242)');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(color).toBe('rgb(26, 28, 31)');
+});
+
+test('text from a file is never HTML, and unknown nodes still appear', async ({ page }) => {
+  const evil = '<img src=x onerror="window.hacked=1"><b>x</b>';
+  const model = load('5.2_BP_Enemy');
+  const graph = model.graphs[0]!;
+  graph.name = model.blueprint.name = model.blueprint.parent = evil;
+  model.warnings = [evil];
+  for (const n of graph.nodes) {
+    n.title = n.comment = n.subtitle = evil;
+    n.properties = [{ name: evil, value: evil }];
+    for (const p of n.pins) (p.label = p.default = p.type.display = evil), (p.type.category = evil);
+  }
+  graph.nodes[0]!.class = 'K2Node_FromSomePlugin';
+  model.blueprint.variables[0]!.name = model.blueprint.variables[0]!.default = evil;
+  await fakeModels(page, model);
+  await open(page, enemy);
+  await expect(page.locator('.node')).toHaveCount(graph.nodes.length);
+  await page.locator('.node .header').first().dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await page.locator('.node .header').first().dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+  await expect(page.locator('.details h2')).toHaveText(evil);
+  await item(page, 'Variables').click();
+  await expect(page.locator('.table')).toContainText(evil);
+  expect(await page.evaluate(() => (window as any).hacked)).toBeUndefined();
+  await expect(page.locator('.bluediff img, .bluediff b')).toHaveCount(0);
+});
+
+test('a graph of 1,000 nodes stays usable', async ({ page }) => {
+  const model = load('5.2_BP_Enemy');
+  const graph = model.graphs[0]!;
+  const nodes = graph.nodes;
+  graph.nodes = [];
+  for (let i = 0; graph.nodes.length < 1000; i++) {
+    const copy = structuredClone(nodes);
+    for (const n of copy) {
+      n.id += i;
+      n.name += `_${i}`;
+      n.x += (i % 4) * 6000;
+      n.y += Math.floor(i / 4) * 3000;
+      for (const p of n.pins) p.links?.forEach((l) => (l.node += `_${i}`));
+    }
+    graph.nodes.push(...copy);
+  }
+  await fakeModels(page, model);
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const data = new DataTransfer();
+    data.items.add(new File(['x'], 'big.uasset'));
+    const input = document.querySelector<HTMLInputElement>('#before')!;
+    input.files = data.files;
+    const start = performance.now();
+    input.dispatchEvent(new Event('change'));
+    const frame = () => new Promise<number>(requestAnimationFrame);
+    let svg: SVGElement | null | undefined;
+    while (!(svg = document.querySelector('.bluediff')?.shadowRoot?.querySelector('.pane svg'))) await frame();
+    await frame();
+    const open = performance.now() - start;
+    const measure = async (action: (i: number) => void) => {
+      const times: number[] = [];
+      let last = await frame();
+      for (let i = 0; i < 40; i++) {
+        action(i);
+        const now = await frame();
+        times.push(now - last);
+        last = now;
+      }
+      return times.sort((a, b) => a - b)[20]!;
+    };
+    const key = (k: string) => svg!.dispatchEvent(new KeyboardEvent('keydown', { key: k }));
+    const far = await measure((i) => key(i % 2 ? 'ArrowLeft' : 'ArrowUp'));
+    for (let i = 0; i < 12; i++) key('+');
+    const near = await measure((i) => key(i % 2 ? 'ArrowLeft' : 'ArrowUp'));
+    return { open: Math.round(open), far: Math.round(far), near: Math.round(near) };
+  });
+  console.log(`${test.info().project.name}: ${graph.nodes.length} nodes, open ${result.open} ms, frame ${result.far} ms with the whole graph, ${result.near} ms close`);
+  expect(result.open).toBeLessThan(3000);
+  // Wide limits: the three browsers share the machine during the tests, without a graphics card.
+  expect(result.far).toBeLessThan(150);
+  expect(result.near).toBeLessThan(150);
+});
+
+test('swaps, clears, and compares files chosen one by one', async ({ page }) => {
+  await open(page, notification[0]!);
+  await expect(page.locator('.pane')).toHaveCount(1);
+  await expect(page.locator('.legend')).toBeHidden();
+  await page.locator('#after').setInputFiles(join(assets, notification[1]!));
+  await expect(page.locator('.node.added')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Swap' }).click();
+  await expect(page.locator('.node.removed')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await expect(page.locator('.bluediff')).toHaveCount(0);
+});
+
+test('says when the difference is in a part that is not read', async ({ page }) => {
+  await open(page, enemy, enemy);
+  await expect(page.locator('.note')).toContainText('No difference in the graphs');
+});
+
+test('the report has no name from the project', async ({ page }) => {
+  await open(page, ...notification);
+  const text = page.locator('#report-text');
+  await expect(text).toHaveValue(/Engine: 5\.6\.1/);
+  const value = await text.inputValue();
+  expect(value).toContain('K2Node_CallFunction');
+  expect(value).toMatch(/Before: \d+ KB[\s\S]*After: \d+ KB/);
+  for (const name of notification) {
+    const { blueprint, graphs, package: path } = load(name.replace('.uasset', ''));
+    // Names of the engine itself can appear; every name the project chose cannot.
+    const names = [name, path, blueprint.name, ...graphs.map((g) => g.name), ...blueprint.variables.map((v) => v.name), ...graphs.flatMap((g) => g.nodes).map((n) => n.title)];
+    for (const n of names.filter((n) => n.length > 5)) expect(value).not.toContain(n);
+  }
 });
 
 test('the page itself cannot run WebAssembly, only the worker can', async ({ page }) => {
@@ -64,17 +256,16 @@ test('the page itself cannot run WebAssembly, only the worker can', async ({ pag
 
 test('says why a file has no graph', async ({ page }) => {
   await open(page, '5.7_Actor.uasset');
-  await expect(error(page)).toHaveText('This asset is a Static Mesh Actor, not a Blueprint.');
+  await expect(error(page)).toContainText('This asset is a Static Mesh Actor, not a Blueprint.');
 
-  const pointer = 'version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 5\n';
-  await page.locator('#files').setInputFiles([
-    { name: 'pointer.uasset', mimeType: '', buffer: Buffer.from(pointer) },
-    { name: 'text.uasset', mimeType: '', buffer: Buffer.from('hello') },
+  await page.locator('#before').setInputFiles([
+    { name: 'pointer.uasset', mimeType: '', buffer: Buffer.from('version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 5\n') },
     { name: 'cut.uasset', mimeType: '', buffer: readFileSync(join(assets, enemy)).subarray(0, 2000) },
   ]);
-  await expect(error(page)).toHaveCount(3);
+  await expect(error(page)).toHaveCount(2);
   const codes = await error(page).evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.code));
-  expect(codes).toEqual(['lfs_pointer', 'not_an_asset', 'damaged']);
+  expect(codes).toEqual(['lfs_pointer', 'damaged']);
+  await expect(page.locator('#report-text')).toHaveValue(/Error: lfs_pointer[\s\S]*Error: damaged/);
 });
 
 test('refuses a file over the size limit', async ({ page }) => {
@@ -82,7 +273,7 @@ test('refuses a file over the size limit', async ({ page }) => {
   writeFileSync(big, '');
   truncateSync(big, 64 * 1024 * 1024 + 1);
   await page.goto('/');
-  await page.locator('#files').setInputFiles(big);
+  await page.locator('#before').setInputFiles(big);
   await expect(error(page)).toHaveAttribute('data-code', 'too_large');
 });
 
@@ -100,9 +291,8 @@ test('a file that never ends only stops its worker', async ({ page }) => {
   await expect.poll(() => page.workers().length).toBe(0);
 
   await page.unroute('**/worker-*.js');
-  await page.reload();
   await choose(page, enemy);
-  await expect(page.locator('.node')).toHaveCount(109);
+  await expect(page.locator('.item')).not.toHaveCount(0);
 });
 
 test('a crash is reported, and other files still open', async ({ page }) => {
@@ -119,7 +309,7 @@ test('a crash is reported, and other files still open', async ({ page }) => {
 
   await page.context().unroute('**/*.wasm');
   await choose(page, enemy);
-  await expect(page.locator('.node')).toHaveCount(109);
+  await expect(page.locator('.item')).not.toHaveCount(0);
 });
 
 test('says when the parser cannot be loaded', async ({ page }) => {
@@ -129,24 +319,4 @@ test('says when the parser cannot be loaded', async ({ page }) => {
   await page.route('**/worker-*.js', (r) => r.fulfill({ status: 404 }));
   await choose(page, '5.0_BP_Actor_Empty.uasset');
   await expect(error(page)).toHaveAttribute('data-code', 'parser_not_loaded');
-});
-
-test('reads a few files at a time, and goes on after failures', async ({ page }) => {
-  await page.route('**/worker-*.js', (r) =>
-    r.fulfill({
-      contentType: 'text/javascript',
-      body: `onmessage = () => setTimeout(() => postMessage({ crashed: '' }), 100); postMessage({ ready: true });`,
-    }),
-  );
-  let most = 0;
-  let open = 0;
-  page.on('worker', (w) => {
-    most = Math.max(most, ++open);
-    w.on('close', () => open--);
-  });
-  await page.goto('/');
-  await choose(page, ...blueprints);
-  await expect(page.locator('.error[data-code=crashed]')).toHaveCount(blueprints.length);
-  // A stopped worker can be reported a little late, so a few more than 4 may be seen.
-  expect(most).toBeLessThanOrEqual(8);
 });

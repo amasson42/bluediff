@@ -7,11 +7,13 @@ These files come from public projects and keep their own licenses. The number in
 | `*_BP_Actor_Empty`, `5.0_BP_Actor_Simple`, `5.7_Actor`, `5.9_BP_Actor_Default_Variables` (`.uasset` and `.txt`) | [blueprintue/uasset-reader-js](https://github.com/blueprintue/uasset-reader-js) | MIT, Copyright (c) 2023 blueprintUE |
 | `5.2_BP_Enemy` | [YspCoder/PixelAdventure2D-UE5](https://github.com/YspCoder/PixelAdventure2D-UE5) | CC0-1.0 |
 | `5.3_Helm_BP`, `5.5_Helm_BP` | [MarcedForLife/UnrealBPInspect](https://github.com/MarcedForLife/UnrealBPInspect) | Apache-2.0 |
-| `5.6_BP_VRPawn`, `5.6_WBP_Notification` | [IGL5/UAVisualizer_VR](https://github.com/IGL5/UAVisualizer_VR) | Apache-2.0 |
+| `5.6_BP_VRPawn`, `5.6_WBP_Notification`, `5.6_WBP_Notification_v1` | [IGL5/UAVisualizer_VR](https://github.com/IGL5/UAVisualizer_VR) | Apache-2.0 |
 | `5.7_WBP_FriendEntry` | [guillemalqueza/Multiplayer-Social-Framework-Sample](https://github.com/guillemalqueza/Multiplayer-Social-Framework-Sample) | MIT, Copyright (c) 2026 Guillem Alqueza Mayench |
 | `5.8_WBP_AnimTest` | [tera8m4/rust-uasset](https://github.com/tera8m4/rust-uasset) | MIT-0, Copyright 2025 tera8 |
-| `5.8_WBP_HomeScreen` | [JeongJongMun/EasySession](https://github.com/JeongJongMun/EasySession) | MIT, Copyright (c) 2026 Langerak |
+| `5.8_WBP_HomeScreen`, `_v1` to `_v3` | [JeongJongMun/EasySession](https://github.com/JeongJongMun/EasySession) | MIT, Copyright (c) 2026 Langerak |
 | `5.9_WBP_SettingEntry_Slider` | [Elmarath/ModularGameSettings-Example](https://github.com/Elmarath/ModularGameSettings-Example) | MIT, Copyright (c) 2026 Elmarath |
+
+Files that end in `_v1`, `_v2` or `_v3` are older versions of the same Blueprint, from the history of the project.
 
 The Apache-2.0 text is in [LICENSE-Apache-2.0.txt](LICENSE-Apache-2.0.txt).
 

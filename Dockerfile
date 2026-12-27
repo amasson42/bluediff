@@ -1,0 +1,19 @@
+# The standalone page, built from source and served as static files.
+
+FROM rust:1.100 AS parser
+RUN rustup target add wasm32-unknown-unknown
+WORKDIR /app/parser
+COPY parser/ ./
+RUN cargo build --release --locked --lib --target wasm32-unknown-unknown
+
+FROM node:24 AS page
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-fund --no-audit
+COPY . .
+COPY --from=parser /app/parser/target/wasm32-unknown-unknown/release/bluediff_parser.wasm parser/target/wasm32-unknown-unknown/release/
+RUN npm run build
+
+# Runs without root, on port 8080.
+FROM nginxinc/nginx-unprivileged:stable-alpine
+COPY --from=page /app/dist /usr/share/nginx/html

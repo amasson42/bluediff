@@ -29,10 +29,9 @@ The design is in [DESIGN.md](../DESIGN.md).
 | Part | Tool | License | Why |
 | --- | --- | --- | --- |
 | Parser | [rust-uasset](https://github.com/tera8m4/rust-uasset) | MIT-0 | Reads nodes, pins, default values, links and comments, and works from memory, so it can be compiled for the browser |
-| Graph drawing | [ueblueprint](https://github.com/barsdeveloper/ueblueprint) | MIT | Draws graphs like the Unreal editor. No longer developed, so expect to keep a copy |
 | Test files | [uasset-reader-js](https://github.com/blueprintue/uasset-reader-js) | MIT | Blueprints saved by every version from 5.0 to 5.9 |
 
-Not chosen: the parser in uasset-reader-js, which guesses pins by scanning bytes and does not read their default values, and BlueprintReview, whose posts mention no license and no way to embed it.
+Not chosen: ueblueprint for the drawing, because it is an editor with no read-only mode and is slow with large graphs; the parser in uasset-reader-js, which guesses pins by scanning bytes and does not read their default values, and BlueprintReview, whose posts mention no license and no way to embed it.
 
 ## Checked and not checked
 
@@ -40,7 +39,7 @@ Checked in December 2026 by reading source code: page markers, download addresse
 
 Checked by running it: the parser, on 74 public Blueprints and on damaged files, and as WebAssembly in Chromium, Firefox and WebKit, on a page with the same script policy as Gitea 28.
 
-**Not run yet:** the drawing library in read-only mode, and anything inside a real Gitea or Forgejo.
+**Not run yet:** a comparison of the drawn graphs with the Unreal editor, and anything inside a real Gitea or Forgejo.
 
 ## The earlier plan
 

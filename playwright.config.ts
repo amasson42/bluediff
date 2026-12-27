@@ -8,8 +8,11 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:4173' },
   webServer: { command: 'node tests/server.mjs', port: 4173 },
   projects: [
-    { name: 'chromium', use: devices['Desktop Chrome'] },
-    { name: 'firefox', use: devices['Desktop Firefox'] },
-    { name: 'webkit', use: devices['Desktop Safari'] },
+    { name: 'unit', testDir: 'tests/unit' },
+    ...(['Desktop Chrome', 'Desktop Firefox', 'Desktop Safari'] as const).map((device, i) => ({
+      name: ['chromium', 'firefox', 'webkit'][i]!,
+      testIgnore: 'unit/**',
+      use: devices[device]!,
+    })),
   ],
 });

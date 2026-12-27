@@ -8,8 +8,17 @@
   </head>
   <body>
     <h1>Bluediff</h1>
-    <p>Shows what is inside a Blueprint. Files stay in your browser.</p>
-    <label class="drop">Drop .uasset files here, or choose them <input id="files" type="file" accept=".uasset" multiple /></label>
+    <p>Drop two versions of a Blueprint to compare them, or one to look inside. Files stay in your browser.</p>
+    <div class="files">
+      <label class="slot" data-slot="before"><strong>Before</strong><span id="before-name">No file</span><em>Choose</em><input id="before" type="file" accept=".uasset" multiple /></label>
+      <label class="slot" data-slot="after"><strong>After</strong><span id="after-name">No file</span><em>Choose</em><input id="after" type="file" accept=".uasset" multiple /></label>
+    </div>
+    <p><button id="swap" type="button" hidden>Swap before and after</button> <button id="clear" type="button" hidden>Clear</button></p>
     <main id="results"></main>
+    <details id="report" hidden>
+      <summary>Report to share when something looks wrong</summary>
+      <p>It contains engine versions, counts and error codes, and no name from your project.</p>
+      <textarea id="report-text" readonly aria-label="Report"></textarea>
+    </details>
   </body>
 </html>

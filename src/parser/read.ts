@@ -1,10 +1,11 @@
 import type { Model } from '../model';
+import { queue } from './queue';
 
 export const MAX_FILE_MB = 64;
 const LOAD_SECONDS = 60;
 const READ_SECONDS = 10;
 // More at once would slow each other down until good files reach the time limit.
-const MAX_WORKERS = 4;
+const inTurn = queue(4);
 
 export type ReadErrorCode =
   // From the parser.
@@ -41,22 +42,6 @@ export async function readBlueprint(file: Blob): Promise<Model> {
   const reply: Reply = JSON.parse(await inTurn(async () => runWorker(await file.arrayBuffer())));
   if ('error' in reply) throw new ReadError(reply.error.code, reply.error.message);
   return reply.ok;
-}
-
-let running = 0;
-const waiting: (() => void)[] = [];
-
-async function inTurn<T>(task: () => Promise<T>): Promise<T> {
-  if (running < MAX_WORKERS) running++;
-  else await new Promise<void>((start) => waiting.push(start));
-  try {
-    return await task();
-  } finally {
-    // The next one takes this place, so `running` does not change.
-    const next = waiting.shift();
-    if (next) next();
-    else running--;
-  }
 }
 
 function runWorker(data: ArrayBuffer): Promise<string> {
