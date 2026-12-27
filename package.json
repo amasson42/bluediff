@@ -1,6 +1,7 @@
 {
   "name": "bluediff",
   "version": "0.1.0",
+  "license": "0BSD",
   "description": "Shows Unreal Engine Blueprint diffs as graphs in the pages of a git forge",
   "private": true,
   "type": "module",

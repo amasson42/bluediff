@@ -2,6 +2,7 @@
 name = "bluediff-parser"
 version = "0.1.0"
 edition = "2024"
+license = "0BSD"
 description = "Reads Unreal Engine Blueprints into the model that Bluediff compares and draws"
 publish = false
 

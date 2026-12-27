@@ -61,3 +61,11 @@ tests/forges/run.sh gitea/gitea:28.5.0    # in a real forge, needs Docker
 | [install/](install) | The lines to add to the forge's settings |
 | [src/page/](src/page) | The standalone page, with the report |
 | [tests/](tests) | Tests of the comparison (`unit`), of the page in three browsers, and in real forges (`forges`) |
+
+## License
+
+Do whatever you want from it. It’s vibecoded anyway.
+
+[0BSD](LICENSE): use, change and share it for any purpose, without conditions.
+
+Two folders hold work by others, under their own licenses: [parser/vendor/](parser/vendor) (MIT-0) and [parser/tests/assets/](parser/tests/assets/NOTICE.md) (test Blueprints, mostly MIT and Apache-2.0).
