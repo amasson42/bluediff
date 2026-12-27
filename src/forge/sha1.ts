@@ -12,7 +12,7 @@ export function blobId(content: string): string {
   return sha1(bytes);
 }
 
-function sha1(message: Uint8Array): string {
+export function sha1(message: Uint8Array): string {
   const data = new DataView(new ArrayBuffer(((message.length + 8) >> 6) * 64 + 64));
   new Uint8Array(data.buffer).set(message);
   data.setUint8(message.length, 0x80);

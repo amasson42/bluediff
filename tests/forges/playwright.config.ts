@@ -4,6 +4,7 @@ const name = process.env.FORGE_NAME;
 
 export default defineConfig({
   testDir: 'specs',
+  testMatch: [`${process.env.FORGE_KIND || 'gitea'}.spec.ts`, ...(process.env.EXTENSION ? ['extension.spec.ts'] : [])],
   fullyParallel: true,
   workers: 4,
   timeout: 45_000,

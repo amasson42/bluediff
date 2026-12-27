@@ -6,11 +6,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build && vite build --config vite.forge.config.ts",
+    "build": "tsc && vite build && vite build --config vite.forge.config.ts && node extension/build.mjs",
     "test": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
+    "@types/chrome": "^0.3.10",
     "@types/node": "^24.0.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"

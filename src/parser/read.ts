@@ -1,7 +1,8 @@
 import type { Model } from '../model';
+import { MAX_FILE_MB } from './limits';
 import { queue } from './queue';
 
-export const MAX_FILE_MB = 64;
+export { MAX_FILE_MB };
 const LOAD_SECONDS = 60;
 const READ_SECONDS = 10;
 // More at once would slow each other down until good files reach the time limit.

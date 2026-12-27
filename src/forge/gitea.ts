@@ -1,6 +1,7 @@
 // Gitea from 1.19, and Forgejo. Only uses what their web pages use, because the API does not accept the browser's login.
 
 import { DownloadError, type Adapter, type ChangedFile, type Versions } from './adapter';
+import { decodePath, download, encodePath, notFound, remember } from './download';
 import { parseDiff, type DiffEntry } from './diff-file';
 import { blobId } from './sha1';
 
@@ -12,6 +13,8 @@ type Page =
 const SHA = '[0-9a-f]{7,64}';
 
 export function giteaPage(path: string): Page | undefined {
+  // An address of GitLab.
+  if (path.includes('/-/')) return undefined;
   let match = new RegExp(`^(.*/[^/]+/[^/]+)/commit/(${SHA})/?$`).exec(path);
   if (match && !/\/wiki$/.test(match[1]!)) return { kind: 'commits', repo: match[1]!, after: match[2]! };
   match = /^(.*\/[^/]+\/[^/]+)\/pulls\/(\d+)\/(files|commits)(?:\/([^/]+))?\/?$/.exec(path);
@@ -91,48 +94,7 @@ export function gitea(): Adapter | undefined {
     return { before, after };
   };
 
-  return { files, versions };
-}
-
-/** Keeps the result of each task for the whole page. A failure is forgotten, so that a second click tries again. */
-function remember() {
-  const results = new Map<string, Promise<unknown>>();
-  return <T>(name: string, task: () => Promise<T>): Promise<T> => {
-    let result = results.get(name) as Promise<T> | undefined;
-    if (!result) {
-      result = task();
-      results.set(name, result);
-      result.catch(() => results.delete(name));
-    }
-    return result;
-  };
-}
-
-const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
-
-function decodePath(path: string): string {
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    return path;
-  }
-}
-
-const notFound = () => new DownloadError('not_found', 'The forge does not find this file. Reload the page: it may have changed, or you may be signed out.');
-
-/** A download, or `undefined` when the forge answers that it does not exist. */
-async function download(address: string): Promise<Blob | undefined> {
-  let response: Response;
-  try {
-    response = await fetch(address, { credentials: 'same-origin' });
-  } catch {
-    // The browser does not say more, on purpose. For a file of the forge itself, a redirection to another site is the likely cause.
-    throw new DownloadError('blocked', 'The browser could not download this file. If the forge stores its files on S3 and sends the browser there (SERVE_DIRECT), the S3 bucket must allow this site: see the Bluediff install guide.');
-  }
-  if (response.status === 404) return undefined;
-  if (response.redirected && /\/user\/login$/.test(new URL(response.url).pathname)) throw new DownloadError('signed_out', 'You are signed out. Sign in, then reload the page.');
-  if (!response.ok) throw new DownloadError('failed', `The forge could not send this file (error ${response.status}).`);
-  return response.blob();
+  return { buttonClass: 'ui basic tiny button', files, versions };
 }
 
 async function readDiff(address: string): Promise<DiffEntry[]> {

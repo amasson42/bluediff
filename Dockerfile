@@ -18,6 +18,11 @@ RUN npm run build
 FROM scratch AS forge
 COPY --from=page /app/dist/forge /
 
+# The browser extension: docker build --target extension --output dist .
+FROM scratch AS extension
+COPY --from=page /app/dist/extension /extension
+COPY --from=page /app/dist/bluediff-extension.zip /
+
 # Runs without root, on port 8080.
 FROM nginxinc/nginx-unprivileged:stable-alpine
 COPY --from=page /app/dist /usr/share/nginx/html

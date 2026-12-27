@@ -19,15 +19,3 @@ services:
       timeout: 5s
       retries: 90
 
-  tests:
-    image: mcr.microsoft.com/playwright:v1.66.1-noble
-    profiles: [tests]
-    init: true
-    user: ${TEST_USER:-1000:1000}
-    working_dir: /workspace
-    environment:
-      HOME: /tmp
-      FORGE_URL: ${FORGE_URL:-http://forge:3000/}
-      FORGE_NAME: ${FORGE_NAME:-forge}
-    volumes:
-      - ../..:/workspace

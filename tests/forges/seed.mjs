@@ -15,12 +15,13 @@ import { tmpdir } from 'node:os';
 const { FORGE_API: url = process.env.FORGE_URL, FORGE_NAME: name } = process.env;
 const asset = (f) => readFileSync(`parser/tests/assets/${f}.uasset`);
 const password = 'only-for-tests-1';
+const onGitlab = process.env.FORGE_KIND === 'gitlab';
 const login = (user) => `Basic ${btoa(`${user}:${password}`)}`;
 
 async function api(method, path, body, user = 'alice') {
-  const response = await fetch(`${url}api/v1/${path}`, {
+  const response = await fetch(`${url}api/${onGitlab ? 'v4' : 'v1'}/${path}`, {
     method,
-    headers: { 'Content-Type': 'application/json', Authorization: login(user) },
+    headers: { 'Content-Type': 'application/json', ...(onGitlab ? { 'PRIVATE-TOKEN': `only-for-tests-${user}` } : { Authorization: login(user) }) },
     body: body && JSON.stringify(body),
   });
   const text = await response.text();
@@ -28,19 +29,46 @@ async function api(method, path, body, user = 'alice') {
   return text ? JSON.parse(text) : undefined;
 }
 
-/** The forge registers a pushed branch a moment after the push: before that, it refuses the pull request. */
-async function openPull(repo, title, head, source = repo) {
-  const branch = head.replace(/.*:/, '');
+const gitea = {
+  create: (repo) => api('POST', 'user/repos', { name: repo.split('/')[1], private: true, default_branch: 'main' }),
+  async pull(repo, title, branch, source) {
+    await api('GET', `repos/${source}/branches/${branch}`);
+    const head = source === repo ? branch : `${source.split('/')[0]}:${branch}`;
+    return (await api('POST', `repos/${repo}/pulls`, { title, head, base: 'main' }, source.split('/')[0])).number;
+  },
+  addReader: (repo, user) => api('PUT', `repos/${repo}/collaborators/${user}`, { permission: 'read' }, repo.split('/')[0]),
+  fork: (repo, user) => api('POST', `repos/${repo}/forks`, {}, user),
+};
+
+const id = encodeURIComponent;
+const gitlab = {
+  create: (repo) => api('POST', 'projects', { name: repo.split('/')[1], visibility: 'private' }),
+  async pull(repo, title, branch, source) {
+    await api('GET', `projects/${id(source)}/repository/branches/${branch}`, undefined, source.split('/')[0]);
+    const { id: target } = await api('GET', `projects/${id(repo)}`);
+    return (await api('POST', `projects/${id(source)}/merge_requests`, { title, source_branch: branch, target_branch: 'main', target_project_id: target }, source.split('/')[0])).iid;
+  },
+  async addReader(repo, user) {
+    const [{ id: user_id }] = await api('GET', `users?username=${user}`);
+    await api('POST', `projects/${id(repo)}/members`, { user_id, access_level: 20 }, repo.split('/')[0]);
+  },
+  fork: (repo, user) => api('POST', `projects/${id(repo)}/fork`, {}, user),
+};
+const forge = onGitlab ? gitlab : gitea;
+
+/** Forges finish some work a moment after they answer: a pushed branch, or the owner of a new fork. */
+async function eventually(task) {
   for (let i = 0; ; i++) {
     try {
-      await api('GET', `repos/${source}/branches/${branch}`);
-      return await api('POST', `repos/${repo}/pulls`, { title, head, base: 'main' }, source.split('/')[0]);
+      return await task();
     } catch (e) {
       if (i === 40) throw e;
       await new Promise((done) => setTimeout(done, 500));
     }
   }
 }
+
+const openPull = (repo, title, branch, source = repo) => eventually(() => forge.pull(repo, title, branch, source));
 
 /** Sends a file to LFS like the git-lfs client, and returns the pointer to commit. */
 async function upload(repo, user, content) {
@@ -83,7 +111,7 @@ function clone(repo, user) {
 }
 
 async function fill(repo, lfs) {
-  await api('POST', 'user/repos', { name: repo.split('/')[1], private: true, default_branch: 'main' });
+  await forge.create(repo);
   const { folder, git, commit, write } = clone(repo, 'alice');
   const put = async (path, name) => write(path, lfs ? await upload(repo, 'alice', asset(name)) : asset(name));
   const special = 'Content/Ünï #1 & 100%/BP "Enemy"+.uasset';
@@ -133,28 +161,36 @@ async function fill(repo, lfs) {
   commits.merge = git('rev-parse', 'HEAD');
   git('push', '-q', 'origin', 'large', 'merged');
   const largePull = await openPull(repo, 'Many files', 'large');
-  return { repo, root, moved, head, commits, pull: pull.number, largePull: largePull.number, special };
+  // A merge request that grew: GitLab can show each of its versions, and compare them.
+  let versions;
+  if (onGitlab) {
+    git('push', '-q', 'origin', `${commits.changed}:refs/heads/versions`);
+    const number = await openPull(repo, 'Two versions', 'versions');
+    const versionOf = (head) => eventually(async () => {
+      const all = await api('GET', `projects/${id(repo)}/merge_requests/${number}/versions`);
+      const found = all.find((v) => v.head_commit_sha === head);
+      if (!found) throw new Error('This version is not there yet');
+      return found.id;
+    });
+    const first = await versionOf(commits.changed);
+    git('push', '-q', 'origin', `${commits.added}:refs/heads/versions`);
+    const second = await versionOf(commits.added);
+    versions = { number, first, second };
+  }
+  return { versions, repo, root, moved, head, commits, pull, largePull, special };
 }
 
 const seeded = { password, game: await fill('alice/game', false), lfs: await fill('alice/lfs', true) };
 
-await api('PUT', 'repos/alice/lfs/collaborators/bob', { permission: 'read' });
-await api('POST', 'repos/alice/lfs/forks', {}, 'bob');
-await api('PUT', 'repos/bob/lfs/collaborators/alice', { permission: 'read' }, 'bob');
+await forge.addReader('alice/lfs', 'bob');
+await eventually(() => forge.fork('alice/lfs', 'bob'));
+await eventually(() => forge.addReader('bob/lfs', 'alice'));
 const fork = clone('bob/lfs', 'bob');
-for (let i = 0; ; i++) {
-  try {
-    fork.git('pull', '-q', 'origin', 'main');
-    break;
-  } catch (e) {
-    if (i > 10) throw e;
-    await new Promise((done) => setTimeout(done, 1000));
-  }
-}
+await eventually(() => fork.git('pull', '-q', 'origin', 'main'));
 fork.write('Content/WBP_HomeScreen.uasset', await upload('bob/lfs', 'bob', asset('5.8_WBP_HomeScreen')));
 fork.commit('Change it in a fork');
 fork.git('push', '-q', 'origin', 'main');
-seeded.fork = { repo: 'alice/lfs', pull: (await openPull('alice/lfs', 'From a fork', 'bob:main', 'bob/lfs')).number };
+seeded.fork = { repo: 'alice/lfs', pull: await openPull('alice/lfs', 'From a fork', 'main', 'bob/lfs') };
 
 mkdirSync('test-results/forges', { recursive: true });
 writeFileSync(`test-results/forges/${name}.json`, JSON.stringify(seeded, null, 2));

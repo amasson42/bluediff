@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { parseDiff } from '../../src/forge/diff-file';
 import { createHash } from 'node:crypto';
 import { giteaPage } from '../../src/forge/gitea';
+import { gitlabPage } from '../../src/forge/gitlab';
 import { blobId } from '../../src/forge/sha1';
 
 test('knows which pages have a diff', () => {
@@ -73,4 +74,17 @@ test('computes the ID that git gives to a file', () => {
     const expected = createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
     expect(blobId(text), String(length)).toBe(expected);
   }
+});
+
+test('recognizes the pages of GitLab', () => {
+  const id = 'a'.repeat(40);
+  expect(gitlabPage(`/studio/games/shooter/-/commit/${id}`)).toEqual({ project: '/studio/games/shooter', commit: id, list: undefined });
+  expect(gitlabPage('/git/a/b/-/merge_requests/12/diffs', '?diff_id=5&start_sha=abc')).toMatchObject({ project: '/git/a/b', request: '12', version: '5', start: 'abc', list: '/git/a/b/-/merge_requests/12/diffs_metadata.json?diff_id=5&start_sha=abc' });
+  expect(gitlabPage('/a/b/-/merge_requests/12/diffs', `?commit_id=${id}`)).toMatchObject({ commit: id });
+  // The other tabs: the changes can open later, without a new page.
+  expect(gitlabPage('/a/b/-/merge_requests/12')).toMatchObject({ request: '12' });
+  expect(gitlabPage('/a/b/-/issues/12')).toBeUndefined();
+  expect(gitlabPage(`/a/b/commit/${id}`)).toBeUndefined();
+  // GitLab's addresses are not Gitea's.
+  expect(giteaPage(`/a/b/-/commit/${id}`)).toBeUndefined();
 });

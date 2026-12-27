@@ -1,5 +1,7 @@
 /** Everything that depends on a forge. Adding a forge means writing one of these. */
 export interface Adapter {
+  /** Classes that make a button look like the forge's own small buttons. */
+  buttonClass: string;
   /** The changed files in the page. Called again when the page adds some. */
   files(): ChangedFile[];
   /** Downloads both versions. One is missing for an added or deleted file. */

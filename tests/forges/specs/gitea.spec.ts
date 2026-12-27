@@ -1,28 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { expect, test as base, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, extension, openGraphIn, seed, test } from '../browser';
 
-const seed = JSON.parse(readFileSync(`test-results/forges/${process.env.FORGE_NAME}.json`, 'utf8'));
 const { game, lfs, fork } = seed;
-/** SERVE_DIRECT with a bucket that refuses the browser: Gitea has another way to send LFS files, Forgejo does not. */
-const noLfs = /forgejo.*s3-refused/.test(process.env.FORGE_NAME!);
-
-// No test may leave an error in the page, unless it is about errors.
-const test = base.extend<{ errors: string[] }>({
-  errors: [async ({ page }, use) => {
-    const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    await use(errors);
-    expect(errors).toEqual([]);
-  }, { auto: true }],
-});
+/** SERVE_DIRECT with a bucket that refuses the browser: Gitea has another way to send LFS files, Forgejo only works with the extension. */
+const noLfs = !extension && /forgejo.*s3-refused/.test(process.env.FORGE_NAME!);
 
 const file = (page: Page, path: string) => page.locator('[data-new-filename]').and(page.locator(`[data-new-filename=${JSON.stringify(path)}]`));
 const notShown = (page: Page, path: string) => file(page, path).getByText('Binary file not shown');
 
-async function openGraph(page: Page, path: string) {
-  await file(page, path).getByRole('button', { name: 'Graph', exact: true }).click();
-  return file(page, path);
-}
+const openGraph = (page: Page, path: string) => openGraphIn(file(page, path));
 
 for (const r of [game, lfs]) {
   const kind = r === game ? 'in git' : 'in LFS';
@@ -38,10 +24,10 @@ for (const r of [game, lfs]) {
       await expect(box.locator('.node.added')).toHaveCount(3);
       await expect(box.locator('.link.added')).toHaveCount(4);
       await expect(notShown(page, name)).toBeHidden();
-      await box.getByRole('button', { name: 'Hide graph' }).click();
+      await file(page, name).getByRole('button', { name: 'Hide graph' }).click();
       await expect(notShown(page, name)).toBeVisible();
       await expect(box.locator('.pane').first()).toBeHidden();
-      await box.getByRole('button', { name: 'Graph', exact: true }).click();
+      await file(page, name).getByRole('button', { name: 'Graph', exact: true }).click();
       await expect(box.locator('.pane').first()).toBeVisible();
     });
 
@@ -64,7 +50,7 @@ for (const r of [game, lfs]) {
       await page.goto(`${r.repo}/commit/${r.commits.renamed}`);
       const box = await openGraph(page, 'Content/BP_After.uasset');
       await expect(box.locator('.node')).not.toHaveCount(0);
-      const renamed = (await box.getAttribute('data-old-filename')) !== (await box.getAttribute('data-new-filename'));
+      const renamed = await file(page, 'Content/BP_After.uasset').evaluate((e) => (e as HTMLElement).dataset.oldFilename !== (e as HTMLElement).dataset.newFilename);
       // Git sees a rename when enough of the file is the same. An LFS pointer is too short for that.
       await expect(box.locator('.pane')).toHaveCount(renamed ? 2 : 1);
 
@@ -85,8 +71,8 @@ for (const r of [game, lfs]) {
     test('a file that is not a Blueprint', async ({ page }) => {
       await page.goto(`${r.repo}/commit/${r.commits.mesh}`);
       const name = 'Content/SM_Rock.uasset';
-      const box = await openGraph(page, name);
-      await expect(box.getByRole('status')).toHaveText('This asset is a Static Mesh Actor, not a Blueprint.');
+      await openGraph(page, name);
+      await expect(file(page, name).getByRole('status')).toHaveText('This asset is a Static Mesh Actor, not a Blueprint.');
       await expect(notShown(page, name)).toBeVisible();
     });
   });
@@ -148,6 +134,7 @@ test('a pull request from a fork, whose LFS files are in the fork', async ({ pag
 });
 
 test('loads the viewer only when it is opened, and works from the keyboard', async ({ page }) => {
+  test.skip(extension, 'About the files that the forge serves.');
   const requests: string[] = [];
   page.on('request', (r) => /bluediff/.test(r.url()) && requests.push(r.url().replace(/.*\/bluediff\//, '').replace(/\?.*/, '')));
   await page.goto(`${game.repo}/commit/${game.commits.changed}`);
@@ -165,11 +152,11 @@ for (const [theme, background, graph] of [['light', '#fff', 'rgb(238, 240, 242)'
     await page.emulateMedia({ colorScheme: theme === 'light' ? 'dark' : 'light' });
     await page.goto(`${game.repo}/commit/${game.commits.changed}`);
     await page.evaluate((color) => (document.body.style.background = color), background);
-    await page.locator('.bluediff-button').click();
-    await expect(page.locator('.bluediff')).toHaveCSS('color-scheme', theme);
-    await expect(page.locator('.pane').first()).toHaveCSS('background-color', graph);
-    await expect(page.locator('.node:not(.added) > .body').first()).toHaveCSS('fill', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(38, 41, 46)');
-    await expect(page.locator('.bluediff .link').first()).not.toHaveCSS('stroke', 'none');
+    const box = await openGraph(page, 'Content/WBP_Notification.uasset');
+    await expect(box.locator('.bluediff')).toHaveCSS('color-scheme', theme);
+    await expect(box.locator('.pane').first()).toHaveCSS('background-color', graph);
+    await expect(box.locator('.node:not(.added) > .body').first()).toHaveCSS('fill', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(38, 41, 46)');
+    await expect(box.locator('.bluediff .link').first()).not.toHaveCSS('stroke', 'none');
   });
 }
 
@@ -182,44 +169,49 @@ test.describe('when something fails, the page keeps working and says why', () =>
     const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${'0'.repeat(64)}\nsize 5\n`;
     await page.route('**/media/**', (r) => r.fulfill({ body: pointer }));
     await page.goto(`${lfs.repo}/pulls/${lfs.pull}/files`);
-    const box = await openGraph(page, name);
-    await expect(box.getByRole('status')).toContainText('git lfs push');
+    await openGraph(page, name);
+    await expect(file(page, name).getByRole('status')).toContainText('git lfs push');
     await expect(notShown(page, name)).toBeVisible();
     await page.unroute('**/media/**');
-    await openGraph(page, name);
+    const box = await openGraph(page, name);
     await expect(box.locator('.node.added')).toHaveCount(3);
-    await expect(box.getByRole('status')).toHaveCount(0);
+    await expect(file(page, name).getByRole('status')).toHaveCount(0);
   });
 
   test('download blocked', async ({ page }) => {
     await page.route(/\/media\/|\/info\/lfs\//, (r) => r.abort());
     await page.goto(`${lfs.repo}/commit/${lfs.commits.changed}`);
     const box = await openGraph(page, name);
-    await expect(box.getByRole('status')).toContainText('SERVE_DIRECT');
+    // The extension downloads it itself.
+    if (extension) await expect(box.locator('.node.added')).toHaveCount(3);
+    else await expect(file(page, name).getByRole('status')).toContainText('SERVE_DIRECT');
   });
 
   test('S3 refuses the browser', async ({ page }) => {
     test.skip(!noLfs);
     await page.goto(`${lfs.repo}/pulls/${lfs.pull}/files`);
-    const box = await openGraph(page, name);
-    await expect(box.getByRole('status')).toContainText('SERVE_DIRECT');
+    await openGraph(page, name);
+    await expect(file(page, name).getByRole('status')).toContainText('SERVE_DIRECT');
     await expect(notShown(page, name)).toBeVisible();
   });
 
   test('viewer missing', async ({ page }) => {
+    test.skip(extension, 'About the files that the forge serves.');
     await page.route('**/bluediff/open-*.js', (r) => r.fulfill({ status: 404 }));
     await page.goto(`${game.repo}/commit/${game.commits.changed}`);
-    const box = await openGraph(page, name);
-    await expect(box.getByRole('status')).toBeVisible();
+    await openGraph(page, name);
+    await expect(file(page, name).getByRole('status')).toBeVisible();
     await expect(notShown(page, name)).toBeVisible();
   });
 
-  base('script broken', async ({ page }) => {
+  test('script broken', async ({ page, errors }) => {
+    test.skip(extension, 'About the files that the forge serves.');
     await page.route('**/bluediff/bluediff.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'throw new Error("broken")' }));
     await page.goto(`${game.repo}/commit/${game.commits.changed}`);
     await expect(notShown(page, name)).toBeVisible();
     await expect(page.locator('.bluediff-button')).toHaveCount(0);
     await file(page, name).locator('.fold-file').click();
     await expect(notShown(page, name)).toBeHidden();
+    expect(errors.splice(0)).toEqual(['broken']);
   });
 });

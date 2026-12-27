@@ -1,0 +1,157 @@
+// The same cases as gitea.spec.ts, on GitLab. Both of its page designs must pass.
+
+import type { Page } from '@playwright/test';
+import { sha1 } from '../../../src/forge/sha1';
+import { expect, extension, openGraphIn, seed, test } from '../browser';
+
+const { game, lfs, fork } = seed;
+const notification = 'Content/WBP_Notification.uasset';
+/** GitLab sends the browser to a bucket that refuses it: only the extension can download the file. */
+const noLfs = !extension && /s3-refused/.test(process.env.FORGE_NAME!);
+
+/** GitLab gives each file's box the fingerprint of its path for ID. */
+const file = (page: Page, path: string) => page.locator(`[id="${sha1(new TextEncoder().encode(path))}"]`).first();
+/** What GitLab says in place of a diff. */
+const notShown = (page: Page, path: string) => file(page, path).locator('.rd-no-preview, .nothing-here-block').first();
+const commit = (repo: string, id: string) => `${repo}/-/commit/${id}`;
+const request = (repo: string, id: number, query = '') => `${repo}/-/merge_requests/${id}/diffs${query}`;
+
+const openGraph = (page: Page, path: string) => openGraphIn(file(page, path));
+
+for (const r of [game, lfs]) {
+  const kind = r === game ? 'in git' : 'in LFS';
+
+  test.describe(`a commit, ${kind}`, () => {
+    test.skip(r === lfs && noLfs);
+    test('changed file', async ({ page }) => {
+      await page.goto(commit(r.repo, r.commits.changed));
+      await expect(notShown(page, notification)).toBeVisible();
+      const box = await openGraph(page, notification);
+      await expect(box.locator('.pane')).toHaveCount(2);
+      await expect(box.locator('.node.added')).toHaveCount(3);
+      await expect(box.locator('.bluediff .link.added')).toHaveCount(4);
+      await expect(notShown(page, notification)).toBeHidden();
+      await file(page, notification).getByRole('button', { name: 'Hide graph' }).click();
+      await expect(notShown(page, notification)).toBeVisible();
+      await expect(box.locator('.pane').first()).toBeHidden();
+    });
+
+    test('added, deleted, renamed and moved files', async ({ page }) => {
+      await page.goto(commit(r.repo, r.commits.added));
+      const added = await openGraph(page, r.special);
+      await expect(added.locator('.pane')).toHaveCount(1);
+      await expect(added.locator('.node')).toHaveCount(83);
+      await page.goto(commit(r.repo, r.commits.deleted));
+      const deleted = await openGraph(page, 'Content/Old/BP_Deleted.uasset');
+      await expect(deleted.locator('.pane')).toHaveCount(1);
+      await expect(deleted.locator('.node')).not.toHaveCount(0);
+      await page.goto(commit(r.repo, r.commits.renamed));
+      await expect((await openGraph(page, 'Content/BP_After.uasset')).locator('.pane')).toHaveCount(2);
+      await page.goto(commit(r.repo, r.commits.moved));
+      await expect((await openGraph(page, 'Content/New/BP_Moved.uasset')).locator('.note')).toContainText('No difference');
+    });
+
+    test('first commit and merge commit', async ({ page }) => {
+      await page.goto(commit(r.repo, r.root));
+      await expect((await openGraph(page, notification)).locator('.pane')).toHaveCount(1);
+      await page.goto(commit(r.repo, r.commits.merge));
+      await expect((await openGraph(page, notification)).locator('.node.added')).toHaveCount(3);
+    });
+
+    test('a file that is not a Blueprint', async ({ page }) => {
+      await page.goto(commit(r.repo, r.commits.mesh));
+      await openGraph(page, 'Content/SM_Rock.uasset');
+      await expect(file(page, 'Content/SM_Rock.uasset').getByText('This asset is a Static Mesh Actor, not a Blueprint.')).toBeVisible();
+      await expect(notShown(page, 'Content/SM_Rock.uasset')).toBeVisible();
+    });
+  });
+
+  test.describe(`a merge request, ${kind}`, () => {
+    test.skip(r === lfs && noLfs);
+    test('shows only its own changes', async ({ page }) => {
+      await page.goto(request(r.repo, r.pull));
+      await expect((await openGraph(page, notification)).locator('.node.added')).toHaveCount(3);
+      await expect((await openGraph(page, r.special)).locator('.node')).toHaveCount(83);
+      await expect((await openGraph(page, 'Content/New/BP_Moved.uasset')).locator('.note')).toContainText('No difference');
+      // It changed on main only.
+      await expect(file(page, 'Content/WBP_HomeScreen.uasset')).toHaveCount(0);
+      await expect(file(page, 'README.md').locator('.bluediff-button')).toHaveCount(0);
+    });
+
+    test('opened from another tab of the page', async ({ page }) => {
+      await page.goto(`${r.repo}/-/merge_requests/${r.pull}`);
+      await page.locator('.diffs-tab a').first().click();
+      await expect((await openGraph(page, notification)).locator('.node.added')).toHaveCount(3);
+    });
+
+    test('one commit', async ({ page }) => {
+      await page.goto(request(r.repo, r.pull, `?commit_id=${r.commits.changed}`));
+      await expect((await openGraph(page, notification)).locator('.node.added')).toHaveCount(3);
+    });
+
+    test('one version, and two versions compared', async ({ page }) => {
+      const { number, first, second } = r.versions;
+      await page.goto(request(r.repo, number, `?diff_id=${first}`));
+      await expect((await openGraph(page, notification)).locator('.node.added')).toHaveCount(3);
+      await expect(file(page, r.special)).toHaveCount(0);
+      await page.goto(request(r.repo, number, `?diff_id=${second}&start_sha=${r.commits.changed}`));
+      const added = await openGraph(page, r.special);
+      await expect(added.locator('.node')).toHaveCount(83);
+      await expect(added.locator('.pane')).toHaveCount(1);
+      await expect(file(page, notification)).toHaveCount(0);
+    });
+
+    test('a file far down the page', async ({ page }) => {
+      await page.goto(request(r.repo, r.largePull));
+      await expect(async () => {
+        // The old design only draws the files that are in view.
+        await page.mouse.move(1000, 700);
+        await page.mouse.wheel(0, 4000);
+        await expect(file(page, notification).locator('.bluediff-button')).toBeVisible({ timeout: 200 });
+      }).toPass({ timeout: 40_000, intervals: [50] });
+      await expect((await openGraph(page, notification)).locator('.node.added')).toHaveCount(3);
+      // No other file may get its button.
+      const others = await page.locator('.bluediff-button').count();
+      expect(others).toBe(1);
+    });
+  });
+}
+
+test('a merge request from a fork, whose LFS files are in the fork', async ({ page }) => {
+  test.skip(noLfs);
+  await page.goto(request(fork.repo, fork.pull));
+  const box = await openGraph(page, 'Content/WBP_HomeScreen.uasset');
+  await expect(box.locator('.pane')).toHaveCount(2);
+  await expect(box.locator('.node.changed')).not.toHaveCount(0);
+});
+
+test('LFS file missing, then found on a second try', async ({ page }) => {
+  test.skip(noLfs);
+  await page.route('**/-/raw/**', (r) => r.fulfill({ status: 404 }));
+  await page.goto(commit(lfs.repo, lfs.commits.changed));
+  await openGraph(page, notification);
+  await expect(file(page, notification).getByRole('status').filter({ hasText: 'git lfs push' })).toBeVisible();
+  await expect(notShown(page, notification)).toBeVisible();
+  await page.unroute('**/-/raw/**');
+  const box = await openGraph(page, notification);
+  await expect(box.locator('.node.added')).toHaveCount(3);
+});
+
+test('S3 refuses the browser', async ({ page }) => {
+  test.skip(!noLfs);
+  await page.goto(commit(lfs.repo, lfs.commits.changed));
+  await openGraph(page, notification);
+  await expect(file(page, notification).getByRole('status').filter({ hasText: 'proxy_download' })).toBeVisible();
+  await expect(notShown(page, notification)).toBeVisible();
+});
+
+test('the graph pushes the next files down', async ({ page }) => {
+  await page.goto(request(game.repo, game.pull));
+  const name = 'Content/BP_After.uasset';
+  const box = await openGraph(page, name);
+  await expect(box.locator('.pane').first()).toBeVisible();
+  await expect(async () => {
+    const frames = await page.locator('diff-file, .diff-file.file-holder').evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).filter((b) => b.height > 0).map((b) => [b.top, b.bottom] as const).sort((a, b) => a[0] - b[0]));
+    for (let i = 1; i < frames.length; i++) expect(frames[i]![0]).toBeGreaterThanOrEqual(frames[i - 1]![1] - 1);
+  }).toPass({ timeout: 5000 });
+});

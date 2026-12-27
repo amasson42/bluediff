@@ -11,7 +11,7 @@ Git shows a changed `.uasset` as "binary file changed", so Blueprint changes can
 **Goals**
 
 - Show a graph diff for each changed Blueprint, injected in the forge's own pull request and commit pages.
-- Work with Gitea 1.19 and later and with Forgejo, then with other self-hosted forges.
+- Work with Gitea 1.19 and later, with Forgejo and with GitLab, then with other self-hosted forges.
 - Work whether LFS files are on local disk or on S3.
 - Support Blueprints saved by any Unreal Engine 5 version, without Unreal Engine.
 - Reuse existing tools where they are good enough.
@@ -25,7 +25,7 @@ Git shows a changed `.uasset` as "binary file changed", so Blueprint changes can
 
 **How to use this spec**
 
-Treat every decision as settled unless it is listed under [Open questions](#open-questions). Build in the order of the milestones. The forge behaviour described here was checked on real Gitea and Forgejo servers in December 2026.
+Treat every decision as settled unless it is listed under [Open questions](#open-questions). Build in the order of the milestones. The forge behaviour described here was checked on real Gitea, Forgejo and GitLab servers in December 2026.
 
 ## How it works
 
@@ -117,7 +117,9 @@ Rules:
 
 ## Forge integration
 
-Everything that depends on a forge is in an adapter with four jobs: find the changed files in the page, find the two versions, download them, and choose where the viewer goes.
+Everything that depends on a forge is in an adapter with four jobs: find the changed files in the page, find the two versions, download them, and choose where the viewer goes. The [adapter guide](ADAPTERS.md) explains how to write one.
+
+There are two ways to run it, with the same code: files installed in the forge, or a browser extension.
 
 ### Gitea and Forgejo
 
@@ -159,16 +161,46 @@ The steps are in the [install guide](INSTALL.md).
 | Gitea 1.19 and 1.20 | `public/bluediff/` |
 | Gitea 1.21 and later, Forgejo 1.21 and later | `public/assets/bluediff/` |
 
+### GitLab
+
+One adapter covers two page designs. The newest versions say in each file's box which paths and commits they compare. The older ones do not, so the paths come from the lists that the page itself loads, and the commits from the API. GitLab's API accepts the browser's login for reading.
+
+| Page | How to find the versions |
+| --- | --- |
+| Commit | The API gives the parent |
+| Merge request | The commits are in the page, or in the API's list of versions. They are the last common commit and the head |
+| One commit, one version or two versions of a merge request | From the address |
+
+Every file comes from `/{project}/-/raw/{commit}/{path}`, which sends the real file for LFS, also when only the fork has it.
+
+- **Missing files.** GitLab gives the same answer for a file that does not exist and for one that LFS does not have. A second request to the API tells them apart.
+- **Boxes used again.** Older versions only draw the files in view, and use the same box for another file while the user scrolls. The script checks each box when the page changes, and removes a graph that is not for the current file.
+- **S3.** By default GitLab sends the browser to S3, so the bucket must allow the forge's address, or the user needs the extension.
+
+**Installing.** GitLab can load a custom script [since 17.1](https://docs.gitlab.com/administration/custom_html_header_tags/). Its own web server serves the files, from a folder that survives updates. Older versions, and GitLab.com, need the extension.
+
+### Browser extension
+
+For Chrome and Firefox, built from the same code. It is for forges that cannot load a custom script, and for users who do not manage the server. See the [guide](EXTENSION.md).
+
+| Part | What it does |
+| --- | --- |
+| Page script | Finds the files and downloads them, like the installed script |
+| Frame | Reads and draws the files. A page's rules forbid an extension from starting a worker in it, but not in a frame that belongs to the extension |
+| Background script | Starts the page script on the chosen sites, and downloads what S3 refuses to the page |
+| Menu | Turns sites on and off, and asks for the permission to read an S3 address |
+
+It runs on no site until the user chooses one. When a forge has the script too, only the first to start runs.
+
 ### Other forges
 
-- **Browser extension** for Chrome and Firefox, built from the same code. It is for forges that cannot load a custom script, and for users who do not manage the server. It runs only on the sites the user chooses, and needs no S3 rule.
-- **GitLab** comes first after Gitea and Forgejo. Self-managed GitLab can load a custom script [since 17.1](https://docs.gitlab.com/administration/custom_html_header_tags/); older versions use the extension.
-- **Others** are added on demand. Each one needs its own adapter, so support for every forge is not promised.
+Added on demand. Each one needs its own adapter, so support for every forge is not promised.
 
 ## Security and privacy
 
 - The script runs in every forge page with the user's login. Whoever controls its files can act as any user who opens a page. The install guide must say so, and the files are served by the forge itself, never from another site.
 - The script only reads. It sends nothing to the forge or to any other server.
+- The extension asks for one site at a time. Its background script only downloads files of the site that the request comes from, and any page can show its frame, but the frame only draws the files that it is given.
 - Every Blueprint is untrusted, since anyone who can push can submit one. The parser runs in a worker with a time limit and a size limit, and is fuzz tested. Limits: 64 MB per file, 10 seconds, 1 GB of memory, and 4 files at a time.
 - Names, comments and text from a file are shown as plain text, never as HTML.
 - If Bluediff fails, the forge's page keeps working as before.
@@ -178,9 +210,9 @@ The steps are in the [install guide](INSTALL.md).
 - **Parser:** public Blueprints from every version from 5.0 to 5.9. [uasset-reader-js](https://github.com/blueprintue/uasset-reader-js) (MIT) has one per version, but most are nearly empty. Larger ones come from open-source projects or an empty Unreal project. No private Blueprint is needed.
 - **Reference:** for some of them, the text that Unreal copies with Ctrl+C, which lists the same nodes and pins.
 - **Diff:** pairs of files with known changes.
-- **Forges:** browser tests on real servers in Docker, filled with real `git push`es: Gitea 1.19, the last release of each later series and the newest one, and on the oldest supported, long-term and newest Forgejo.
+- **Forges:** browser tests on real servers in Docker, filled with real `git push`es: Gitea 1.19, the last release of each later series and the newest one, and on the oldest supported, long-term and newest Forgejo, and GitLab before and after custom scripts, with both page designs. Each one is tested with the installed files and with the extension.
 - **Storage:** files in git, in LFS on disk, in LFS on S3, and on S3 with `SERVE_DIRECT`.
-- **Browsers:** Chrome, Firefox and Safari.
+- **Browsers:** Chrome, Firefox and Safari. The extension: Chromium, and a shorter test in Firefox.
 
 ## Delivery
 

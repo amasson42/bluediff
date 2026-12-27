@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A pretend forge</title>
+    <style>
+      body { margin: 24px auto; max-width: 1200px; font: 15px/1.5 system-ui, sans-serif; background: #fff; color: #1f2328; }
+      .change { border: 1px solid #d0d7de; margin: 16px 0; }
+      .change header { display: flex; justify-content: space-between; padding: 8px 12px; background: #f6f8fa; }
+      .content p { margin: 0; padding: 12px; }
+    </style>
+  </head>
+  <body data-commit="after" data-parent="before">
+    <h1>A pretend forge</h1>
+    <p>For work on the page script and on new adapters: <code>npm run dev</code>, then <code>/tests/adapter/</code>.</p>
+    <div class="change" data-file="Content/Changed.uasset"><header><b>Content/Changed.uasset</b><span class="tools"></span></header><div class="content"><p>Binary file</p></div></div>
+    <div class="change" data-file="Content/Added.uasset"><header><b>Content/Added.uasset</b><span class="tools"></span></header><div class="content"><p>Binary file</p></div></div>
+    <div class="change" data-file="Content/Broken.uasset"><header><b>Content/Broken.uasset</b><span class="tools"></span></header><div class="content"><p>Binary file</p></div></div>
+    <div class="change" data-file="README.md"><header><b>README.md</b><span class="tools"></span></header><div class="content"><p>Some text</p></div></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

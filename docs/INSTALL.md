@@ -1,8 +1,13 @@
-# Install Bluediff in Gitea or Forgejo
+# Install Bluediff in Gitea, Forgejo or GitLab
 
 Bluediff adds a **Graph** button to each `.uasset` file in commit and pull request pages. It is a folder of static files that your forge serves itself: no server, database or account to add.
 
-You need Gitea 1.19 or later, or Forgejo 1.21 or later, and access to the forge's files.
+You need access to the forge's files, and one of these:
+
+- Gitea 1.19 or later, or Forgejo 1.21 or later: follow the steps below.
+- GitLab 17.1 or later, on your own server: do step 1, then go to [GitLab](#gitlab).
+
+For another version, or without access to the server, use the [browser extension](EXTENSION.md).
 
 > **Only install files that you trust.** The script runs in every page of the forge, with the login of the person who opens it. Whoever can change these files can act as any of your users. Build them yourself, and give write access to the folder only to the forge's administrators.
 
@@ -63,6 +68,45 @@ The forge reads its templates when it starts. Then open a commit that changes a 
 
 A forge under a sub-path, such as `https://example.com/git/`, needs nothing more.
 
+## GitLab
+
+These steps are for the Linux package and for the Docker image, which keep their settings in `/etc/gitlab/`. That folder survives GitLab's updates.
+
+1. Copy the files. With Docker, replace `gitlab` with the name of your container:
+
+   ```sh
+   docker cp dist/forge/. gitlab:/etc/gitlab/bluediff/
+   docker exec gitlab chmod -R a+rX /etc/gitlab/bluediff
+   ```
+
+   On the server:
+
+   ```sh
+   sudo mkdir -p /etc/gitlab/bluediff
+   sudo cp -r dist/forge/. /etc/gitlab/bluediff/
+   sudo chmod -R a+rX /etc/gitlab/bluediff
+   ```
+
+2. Add the lines of [install/gitlab.rb](../install/gitlab.rb) to `/etc/gitlab/gitlab.rb`. One makes GitLab serve the files, the other adds the script to its pages. If your file already sets one of these two options, add to its value: only the last line counts.
+3. Run `gitlab-ctl reconfigure`, then `gitlab-ctl restart` (with Docker, `docker exec gitlab` before each).
+
+**If you turned on GitLab's content security policy** (`gitlab_rails['content_security_policy']`, off by default), it blocks the script. Allow scripts from GitLab itself:
+
+```ruby
+gitlab_rails['content_security_policy'] = {
+  'enabled' => true,
+  'directives' => {
+    'script_src' => "'self' 'unsafe-eval' https://www.google.com/recaptcha/ https://www.recaptcha.net/",
+  },
+}
+```
+
+This is less strict than GitLab's own list, which only accepts scripts that GitLab marks itself. If you want to keep that list, use the extension.
+
+**If GitLab is under a sub-path**, such as `https://example.com/gitlab/`, add it in front of `/-/bluediff/` in both lines. This has not been tested.
+
+**To update**, replace the files, change the `?v=` number, and repeat step 3. **To remove**, delete the two lines and the folder, and repeat step 3.
+
 ## LFS and S3
 
 | Where LFS files are | What to do |
@@ -71,8 +115,10 @@ A forge under a sub-path, such as `https://example.com/git/`, needs nothing more
 | On S3 | Nothing |
 | On S3, with `SERVE_DIRECT = true`, in Gitea | Nothing. If S3 refuses the browser, Bluediff downloads the file through Gitea |
 | On S3, with `SERVE_DIRECT = true`, in Forgejo | The bucket must allow your forge's address, as below |
+| On S3, in GitLab, with `proxy_download` on | Nothing |
+| On S3, in GitLab, with `proxy_download` off (the default) | The bucket must allow your forge's address, as below |
 
-`SERVE_DIRECT` is off by default. When it is on, the forge sends the browser to S3, and the browser asks S3 whether your forge's pages may read the file. The rule for the bucket, in the format of Amazon S3:
+`SERVE_DIRECT` is off by default. In these cases the forge sends the browser to S3, and the browser asks S3 whether your forge's pages may read the file. The rule for the bucket, in the format of Amazon S3:
 
 ```json
 [
@@ -85,6 +131,8 @@ A forge under a sub-path, such as `https://example.com/git/`, needs nothing more
 ```
 
 Write the address of your forge without a path or a final slash. This rule does not make files public: the forge still signs each download. In MinIO, the setting is for the whole server: `MINIO_API_CORS_ALLOW_ORIGIN=https://git.example.com`.
+
+The [browser extension](EXTENSION.md) needs no rule.
 
 ## Update
 
@@ -103,7 +151,7 @@ Delete the Bluediff line from `footer.tmpl`, delete the `bluediff` folder, and r
 | --- | --- |
 | No **Graph** button | The forge was not restarted, or the line is not in `templates/custom/footer.tmpl`. Open the page's source and search for `bluediff` |
 | No button, and the browser's console shows a 404 for `bluediff.js` | The files are in the wrong folder for this version: see step 2 |
-| "The browser could not download this file" | `SERVE_DIRECT` is on and the bucket has no rule: see [LFS and S3](#lfs-and-s3) |
+| "The browser could not download this file" | The forge sends the browser to S3 and the bucket has no rule: see [LFS and S3](#lfs-and-s3) |
 | "This file is stored in LFS, but this repository does not have it" | The file was never sent to this repository. Its author runs `git lfs push --all <remote>` |
 | "This asset is a …, not a Blueprint" | Bluediff only draws Blueprints. The page keeps the forge's own display |
 

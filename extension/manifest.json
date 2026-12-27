@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Bluediff",
+  "description": "Shows Unreal Engine Blueprint diffs as graphs, in the commit and pull request pages of your git forge.",
+  "minimum_chrome_version": "126",
+  "browser_specific_settings": {
+    "gecko": { "id": "bluediff@bluediff.invalid", "strict_min_version": "128.0", "data_collection_permissions": { "required": ["none"] } }
+  },
+  "icons": { "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "Bluediff", "default_popup": "popup.html" },
+  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
+  "permissions": ["activeTab", "scripting", "storage", "webRequest"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "web_accessible_resources": [{ "resources": ["view.html"], "matches": ["https://*/*", "http://*/*"] }],
+  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'" }
+}
