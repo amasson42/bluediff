@@ -1,0 +1,5 @@
+# GitLab under /gitlab/. The address itself is set in gitlab.rb, by run.sh.
+services:
+  forge:
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost/gitlab/-/readiness -o /dev/null && curl -sf http://localhost/gitlab/users/sign_in -o /dev/null"]

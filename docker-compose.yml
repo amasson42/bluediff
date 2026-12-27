@@ -1,0 +1,11 @@
+services:
+  bluediff:
+    build: .
+    image: bluediff
+    # Only this machine by default. To open it to others: BLUEDIFF_ADDRESS=0.0.0.0:8090
+    ports:
+      - "${BLUEDIFF_ADDRESS:-127.0.0.1:8090}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped

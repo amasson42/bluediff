@@ -1,0 +1,27 @@
+# One GitLab for the tests. Nothing is reachable from outside, and `down -v` removes everything.
+# Use run.sh to start it. GitLab needs about 4 GB of memory and a few minutes to start.
+services:
+  forge:
+    image: ${FORGE_IMAGE}
+    hostname: forge
+    shm_size: 256m
+    environment:
+      GITLAB_ROOT_PASSWORD: only-for-tests-1
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url 'http://forge'
+        gitlab_rails['lfs_enabled'] = true
+        gitlab_rails['usage_ping_enabled'] = false
+        gitlab_rails['gitlab_signup_enabled'] = false
+        puma['worker_processes'] = 0
+        sidekiq['concurrency'] = 5
+        prometheus_monitoring['enable'] = false
+        registry['enable'] = false
+        gitlab_pages['enable'] = false
+        gitlab_kas['enable'] = false
+        postgresql['shared_buffers'] = '128MB'
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost/-/readiness -o /dev/null && curl -sf http://localhost/users/sign_in -o /dev/null"]
+      interval: 3s
+      timeout: 10s
+      start_period: 600s
+      retries: 20

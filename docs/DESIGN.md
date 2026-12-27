@@ -1,399 +1,247 @@
-
 # Bluediff — design specification
 
-Dec 9, 2026 · @Arthur
+Dec 9, 2026 · updated Dec 27, 2026 · @Arthur
 
-Bluediff is a self-hosted web service that renders Unreal Engine assets (Blueprint graphs first) and their differences between two git revisions, for embedding in pull request views on Gitea and Forgejo. This spec covers v0, the first release, shipped as a beta.
+Bluediff shows Blueprint changes as graphs, inside the pull request and commit pages of a self-hosted git forge. This spec covers v0, the first release, shipped as a beta. The task lists are in [milestones/](milestones/README.md).
 
 ## Purpose and scope
 
-Git shows a changed `.uasset` as "binary file changed", so Blueprint changes cannot be reviewed in a pull request. Bluediff fixes that by parsing the asset files itself, without Unreal Engine, and rendering them as web pages that other tools embed.
+Git shows a changed `.uasset` as "binary file changed", so Blueprint changes cannot be reviewed in a pull request. Bluediff adds the missing view: the two versions of the graph, with the changes highlighted, in the page where the review happens.
 
 **Goals**
 
-- Render a supported asset at a given git revision, as a standalone page that can be embedded in an iframe.
-- Render the difference between two revisions of one file (per-file view).
-- Render all changes of a pull request on one page (whole-PR view), reached from a commit status link posted on the PR.
-- Work without Unreal Engine. An optional Unreal agent, run by any CI, sends extra data that improves the renders (real node titles, pin names, project C++ symbols).
-- Fetch sources from git forges through configured adapters: Gitea and Forgejo first, GitHub and others later.
+- Show a graph diff for each changed Blueprint, injected in the forge's own pull request and commit pages.
+- Work with Gitea 1.19 and later, with Forgejo and with GitLab, then with other self-hosted forges.
+- Work whether LFS files are on local disk or on S3.
+- Support Blueprints saved by any Unreal Engine 5 version, without Unreal Engine.
+- Reuse existing tools where they are good enough.
 
 **Non-goals**
 
-- Hiding or filtering files. A pull request shows every file it changes; Bluediff only adds previews for the ones it supports.
+- A text diff. It was considered and is not enough for reviews.
+- Hiding or filtering files. The forge's page keeps showing every file.
 - Editing or merging assets.
-- Shipping forge integrations. Browser extensions, reverse proxies and forge forks are left to others; Bluediff makes them easy through a stable embed contract. The one exception is an optional `footer.tmpl` loader script that the service serves itself.
+- Unreal Engine 6, which [will not include Blueprints](https://www.unrealengine.com/news/an-update-on-blueprints-and-the-path-to-ue6).
 
 **How to use this spec**
 
-This document is meant as the prompt for the session that implements Bluediff. Treat every decision in it as settled unless it is listed under Open questions. Build in the order given under Delivery phases, and confirm each open question with the owner before the phase that needs it.
+Treat every decision as settled unless it is listed under [Open questions](#open-questions). Build in the order of the milestones. The forge behaviour described here was checked on real Gitea, Forgejo and GitLab servers in December 2026.
 
-## Architecture
+## How it works
 
-&#91;embedded content: BP Render architecture · service components, forge, agent, consumers\]
+Bluediff is a set of static files: a script, a viewer and a parser. The forge serves them and loads the script in its pages. There is no separate server, database or login.
 
-The forge provides repositories, pull request data and login. The service fetches changed files, parses them without Unreal Engine, enriches them with symbol packs when available, and serves embeddable views. The CI agent and every consumer on the right are optional.
+If a part of the project ever needs a server, it runs in Docker, with its setup in this repository. Today that is only the standalone page: `docker compose up -d --build`.
 
-## Tech stack
+```mermaid
+flowchart LR
+  page[Forge page] --> script[Bluediff script]
+  script -->|downloads both versions with the user's login| forge[Forge]
+  forge --> store[(Git or LFS, disk or S3)]
+  script -->|bytes| worker[Parser in a web worker]
+  worker -->|two graphs| viewer[Diff and viewer]
+  viewer --> page
+```
 
-Go for the service, TypeScript for everything that runs in the browser, C++ for the Unreal plugin, PostgreSQL for storage.
+1. The script finds the `.uasset` files in the diff page and adds a "Graph" button to each.
+2. When the user opens one, it downloads the version before and the version after from the forge.
+3. The parser turns each version into a list of graphs, nodes, pins and links.
+4. The diff compares the two, and the viewer draws them in the page.
+
+The forge decides what the user can read, as for any other download. No file leaves the browser.
+
+## Parts
 
 | Part | Choice | Why |
 | --- | --- | --- |
-| Service | Go, one static binary | Small container image, simple self-hosting; goroutines suit polling and fetching many files; built-in fuzzing (`go test -fuzz`) for the untrusted-input parser |
-| HTTP | Standard `net/http` (Go 1.22+ routing) | Enough for the API; no framework |
-| Database | PostgreSQL with `pgx`, typed queries with `sqlc`, migrations with `goose` | Owner's preferred database; typed SQL without an ORM |
-| Background jobs | River (job queue stored in PostgreSQL) | Polling, fetching, parsing and re-enrichment without adding Redis |
-| OAuth, logs, metrics | `golang.org/x/oauth2`, `log/slog`, Prometheus client | Standard Go libraries |
-| Fetching | Plain HTTP: Gitea/Forgejo `media` endpoint (returns LFS content) and the Git LFS batch API | No `git` binary needed in v0 |
-| Cache | Content-addressed files on a volume; metadata and size accounting in PostgreSQL | Cheap, easy to wipe and rebuild |
-| Viewer, `embed.js`, forge loader | TypeScript built with Vite | Runs in the browser; `ueblueprint` is a JavaScript library |
-| Viewer UI | Lit (web components), if `ueblueprint` is confirmed to use it | Same component model as the renderer; no React |
-| Unreal plugin | C++ editor plugin, one codebase for 5.0 to 5.8 with `ENGINE_MAJOR_VERSION` / `ENGINE_MINOR_VERSION` guards | Runs inside `UnrealEditor-Cmd` |
-| Agent wrapper scripts | `.sh` and `.bat` | Hide project versus plugin repositories from CI |
-| Agent dump format | Gzipped JSON with a schema version | Easy to write from C++, easy to debug |
+| Page script and viewer | TypeScript, built with Vite | Runs in the page. The script stays small, and the viewer loads only when a graph is opened |
+| Parser | [rust-uasset](https://github.com/tera8m4/rust-uasset) (MIT-0), compiled to WebAssembly | Reads nodes, pins, default values, links and comments from UE 4.21 to 5.9, and works from memory. The repository holds a [copy with small fixes](../parser/vendor/rust-uasset/BLUEDIFF.md) |
+| Parser host | Web worker loaded from its own file | Gitea 28's security policy blocks WebAssembly in the page, but a worker loaded from a file follows its own policy. A slow or broken file cannot freeze the page |
+| Graph drawing | Our own SVG code | Read-only, fast with 1,000 nodes, and shows the changes directly on the nodes, pins and links |
 
-**How the parts connect**
+The parser stays at a fixed version. It passed its first test on 74 public Blueprints.
 
-- The Go service parses assets into the normalized model, joins symbol packs, computes the diff, and sends the viewer each graph in Unreal's copy-paste text format plus a JSON list of changes keyed by node GUID. The viewer renders with `ueblueprint` and applies the highlights.
-- The built viewer, `embed.js` and loader scripts are bundled into the Go binary with Go's `embed` package, so a release is one container image.
-- `embed.js` stays tiny and has no dependencies, because other sites load it.
-- One `loader.js` is built per supported forge version.
-
-**Tests**
-
-- Parser reference sets: for each engine version from 5.0 to 5.8, real assets with their Ctrl+C exports as expected output.
-- Fuzzing of the parser in CI.
-- Adapter tests against disposable Gitea and Forgejo containers.
-
-**Alternatives considered**
-
-- Rust: strongest choice for the parser alone, and would allow parsing in the browser through WebAssembly later. Rejected for v0 because the rest of the service (OAuth, polling, PostgreSQL, HTTP) is slower to build.
-- TypeScript everywhere: one language, but weaker for binary parsing and long-running background jobs on Node.
+[ueblueprint](https://github.com/barsdeveloper/ueblueprint) was the first choice for drawing. It was dropped after a test: it is an editor with no read-only mode, it needed about 20 seconds to open 1,000 nodes, and it only reads Unreal's copy-paste text.
 
 ## Supported assets and versions
 
-Each asset type has its own parser and renderer. A file is either fully handled or not handled at all: an unhandled file is never parsed further, cached or compared.
-
-| Asset type | Behaviour | Phase |
+| Asset type | Behaviour | When |
 | --- | --- | --- |
-| Blueprint graphs (Blueprint classes, function libraries, macro libraries, interfaces) | Graph render and graph diff | v0 |
-| Blueprint class defaults and components | Property table and property diff | v0 |
-| Data tables, data assets, structs, enums | Table or property diff | Later |
-| Material graphs | Graph render and diff | Later |
-| Animation Blueprints (anim graph, state machines) | Graph render and diff | Later |
-| Widget Blueprints (designer tree) | Tree render and diff | Later |
-| Textures | Before/after image compare, on demand only, never cached | Later |
-| Maps (`.umap`), World Partition external actors, anything else | Not handled | — |
+| Blueprint graphs (classes, function libraries, macro libraries, interfaces) | Graph diff | v0 |
+| Blueprint variables, components and class defaults | Before and after table | v0 |
+| Animation Blueprints, Widget Blueprints, materials | Graph or tree diff | Later |
+| Data tables, data assets, structs, enums | Table diff | Later |
+| Textures | Before and after image | Later |
+| Maps and anything else | Not handled | — |
 
-**Rules**
+- v0 supports files saved by Unreal Engine 5.0 to 5.9.
+- A file saved by an unknown newer version is tried anyway, and shown with a warning.
+- A file that is not handled keeps the forge's normal display. Opening it says why there is no graph.
 
-- Decide support from the package header alone: the asset class (from the export table) and the engine version it was saved with. Reject unsupported files before any heavy work.
-- Files above a configurable size limit are not handled. Broken or unparseable files are not handled either; a parse failure is reported as "no preview", never as an error page.
-- v0 supports Unreal Engine 5.0 to 5.8. A file saved with a newer version is parsed as 5.8; if that fails, it is shown as "saved with 5.x, not supported". Support for newer versions is added by updating the service.
-- Unhandled files still appear in the whole-PR view, marked "no preview", with a link to the forge's own diff for that file.
+## Reading Blueprints
 
-## Forge adapters
+The parser gives the viewer a model that does not depend on the engine version:
 
-v0 supports Gitea and Forgejo. Forgejo is a fork of Gitea, so they share one adapter with a small per-flavour layer for the points where they have diverged. GitHub comes later; keep the adapter interface small so it fits without changing the core.
+- **Graph:** name, kind (event, function, macro, collapsed), nodes.
+- **Node:** ID (`NodeGuid`), class, function or variable it refers to, position, size, comment, pins.
+- **Pin:** ID, name, direction, type, default value, hidden or not, links to other pins.
+- **Blueprint:** parent class, variables, components, class defaults.
 
-**Adapter interface**
+Rules:
 
-- Pull request info: number, base branch, head commit, merge base.
-- List the files changed in a pull request.
-- Post or update a commit status, with a link to the whole-PR view.
-- Receive webhooks (optional, see below).
-- OAuth login with the forge (see Embedding and access control).
-- Report the forge's version, used by the optional page integration.
+- Include comment boxes, reroute nodes and graphs inside collapsed nodes.
+- Properties equal to their default are missing from the file. A node with no stored position is at 0.
+- Titles come from the class and member names, cleaned up: `K2_SetActorLocation` becomes "Set Actor Location". Display names that a project sets in its own C++ code are not in the file, so they are not shown. A call says "Target is …" when its target pin is visible, like the editor.
+- Every link is stored on both of its ends. If the two ends disagree, show the graph with a warning.
 
-File contents do not go through the adapter; see Fetching and caching.
+## Diff
 
-**Discovering changes: polling first, webhooks optional**
+- Match graphs by name, nodes by ID, and pins by ID, then by name.
+- Node states: added, removed, changed, moved only.
+- A node is changed when a default value, a link, its comment, its pins, or the function or variable it refers to is different.
+- For an added or deleted file, show the single version.
+- Variables, components and class defaults are compared as before and after tables.
 
-- The service discovers every repository its forge service account can read, and polls each one at a configurable interval, like most CI systems: list open pull requests, compare each head commit with the last one seen, and process the new ones.
-- A webhook, when configured, only triggers an immediate poll of that repository. There is one code path; a missed webhook costs at most one polling interval.
-- Spread polls over time per repository, with a configurable interval per forge, so a large instance is not flooded with API calls.
-- Webhook requests must be verified with the configured secret.
+## Viewer
 
-**Commit status**
+- Two views: side by side with linked zoom and pan, and a single graph with the changes on it.
+- Green for added, red for removed, amber for changed, a quiet style for moved. An icon repeats the meaning of each colour.
+- A list of changes, such as "Default of Duration changed 1.0 → 2.0". A click goes to the node.
+- A list of graphs, with the changed ones first.
+- Looks like the Unreal editor: same positions and row heights, so that wires run the same way, same names for pins, and comment titles in the size the author chose. This was checked with the editor's own picture of a public Blueprint. Colours are not copied where they would hide the colours of the changes: comment boxes are always grey.
+- Read-only: zoom and pan work; moving, linking, deleting and pasting do not.
+- Unknown node types still appear, with their pins and a title made from their class name.
+- Follows the forge's light or dark theme.
+- A graph of 1,000 nodes stays usable.
 
-For each new head commit that touches at least one `.uasset`, the service posts a commit status whose link opens the whole-PR view, using a signed link (see Embedding and access control). The service needs one forge service account per forge, with read access to the repositories and permission to write commit statuses.
+**Standalone page.** The same viewer also exists as a page where the user drops one or two files. It is used for development, and lets anyone test private Blueprints without sharing them. It can produce a report with the engine version, node counts and errors, and no names from the project.
 
-**Comparison base**
+## Forge integration
 
-All diffs of a pull request are computed between the merge base and the head commit, never against the current tip of the target branch, so the diff only shows what the pull request changes.
+Everything that depends on a forge is in an adapter with four jobs: find the changed files in the page, find the two versions, download them, and choose where the viewer goes. The [adapter guide](ADAPTERS.md) explains how to write one.
 
-## Fetching and caching
+There are two ways to run it, with the same code: files installed in the forge, or a browser extension.
 
-**Fetching**
+### Gitea and Forgejo
 
-Use whatever works best per forge; the implementation picks. Constraints:
+One adapter covers both, from Gitea 1.19.
 
-- Assets are usually stored in Git LFS. Fetching must return the real file, not the LFS pointer. The two standard routes that work on every forge are git itself (partial clone or direct blob reads) and the Git LFS batch API (objects by ID); forge-specific raw endpoints may be used where they are better.
-- Fetch only what a request needs: the files changed in a pull request, at the merge base and the head.
+**Finding files.** Each file in the diff has `data-old-filename` and `data-new-filename`. Large diffs load files later, so the script also watches for new ones.
 
-**Cache layers**
+**Finding and downloading the two versions.** The forge's API does not accept the browser's login, so the script uses the normal web addresses.
 
-| Layer | Key | Lifetime |
+| Page | How to find the versions | Download address |
 | --- | --- | --- |
-| Raw file content | Content hash (LFS object ID or git blob ID) | Until evicted for space |
-| Parse result | Content hash + parser version | Until evicted for space |
-| Enriched render data | Content hash + symbol pack version | Until evicted for space |
-| References (branch or PR → commit) | Repository + ref | Short; branches move |
+| Commit | The commit and its parent are in the page | `/{owner}/{repo}/media/commit/{commit}/{path}` |
+| Pull request | `{pull request}.diff` lists the files. It compares the merge base with the head, so it only contains the pull request's own changes | `/{owner}/{repo}/media/blob/{id}` |
+| The first commits of a pull request, up to one | The new version is at the commit in the address. The old one is where the pull request starts, as explained below | Both of the above |
+| One commit, or a range of commits, of a pull request | The commits are in the address | As for a commit |
 
-- Content at a given hash never changes, so content layers need no invalidation, only eviction.
-- Each layer has its own size budget, so a burst of large files cannot evict cheap parse results.
-- Files that are not handled (unsupported type, over the size limit, broken) are never cached.
-- On-demand texture compares are never cached.
+The download address of a pull request needs the full ID of each version, and there are two ways to get it:
 
-## Parser: reading `.uasset` without the engine
+- **File in LFS:** the diff contains the whole pointer file, but only a short ID. The script computes the full ID from the pointer, and checks it against the short one.
+- **File in git:** `{pull request}.diff?binary=true` has the full IDs. It also has the full content of these files, so it can be large. The script reads it only if it needs it, once per page.
 
-The service reads editor (uncooked) `.uasset` files directly. Editor files store object properties as tagged properties, each with its name, type and size, so most data can be read without knowing class layouts and unknown properties can be skipped.
+**First commits of a pull request.** `/files/{commit}` compares with the merge base, which the page does not name. The diff of the whole pull request starts there too, so the script takes the old version from it. A file that is not in that diff is the same at both ends of the pull request, so the script takes it from the last commit. This view exists in Forgejo and in Gitea 1.21 to 1.23.
 
-**What to read**
+**LFS.**
 
-1. Package header: engine version, custom versions, name table, import table, export table.
-2. From the Blueprint export: its graph lists (event graphs, function graphs, macro graphs).
-3. From each graph: its node list.
-4. From each node (tagged properties): node class (from the export's class import, e.g. `K2Node_CallFunction`), `NodeGuid`, `NodePosX`, `NodePosY`, comment, and the referenced member (`FunctionReference`, `VariableReference`, `EventReference`: `MemberParent`, `MemberName`).
-5. From each node, after its tagged properties: the pin block. Pins are not tagged properties; nodes write them with custom binary serialization (`UEdGraphPin`, see `EdGraphPin.cpp` for each supported engine version). Per pin: pin ID, name, direction, pin type (category, subcategory, subcategory object, container type, reference flag), default value, default object, default text, `LinkedTo` (owning node and pin ID of each link), hidden flag. The `FText` fields are the trickiest part.
-6. Class defaults and components: tagged properties of the class default object and of the component template exports.
-7. The import table, kept for dependency tracking (which `/Script/<Module>` each asset uses).
+- The `media` addresses return the real file, wherever the forge stores it.
+- With `SERVE_DIRECT = true`, which is not the default, the forge redirects the browser to S3. The bucket can refuse the browser. In Gitea, the script then downloads the file from its LFS address, `{repo}.git/info/lfs/objects/{oid}`, which accepts the browser's login and does not redirect. Forgejo answers there with a password window, so the script does not try: the bucket must allow the forge's address, and a message explains it.
+- When a repository does not have an LFS file, the forge returns the small pointer file without an error. The script detects this. For a pull request from a fork, it then tries the fork.
 
-**Output**
-
-A normalized, engine-independent model: graphs → nodes (GUID, class, member, position, comment, pins) → pins (ID, name, direction, type, default, links, hidden), plus class defaults, components and imports. The renderer and the diff work only on this model.
-
-**Robustness**
-
-- Treat every file as untrusted input: bounds-check all reads, cap counts, string lengths and recursion depth.
-- A parse failure marks the file "not handled" and never crashes the process.
-- Parsing is versioned per supported engine version. The parser version is part of the parse cache key.
-
-**Testing**
-
-The editor gives a perfect test reference: select all nodes of a graph, press Ctrl+C, and the clipboard holds Unreal's text export of those nodes. Keep a test set of real assets per supported engine version, each with its exported text, and compare the parser's output against it. Run this test set whenever a new engine version is added.
-
-## Unreal agent plugin and symbol packs
-
-Without the agent, renders use class and member names (`K2_SetActorLocation` prettified to "Set Actor Location"). The agent adds what only the engine knows: real node titles, pin display names, categories, tooltips, and the symbols of the project's own C++ modules. The agent sends raw data; all interpretation happens in the service.
-
-**Symbol packs**
-
-- **Engine symbol pack:** symbols for engine classes, functions, structs, enums and K2 node types for one engine version. The same for everyone, so the service maintainers generate it once per supported engine version (5.0 to 5.8) (by running the plugin on an empty project) and ship it with the service. Engine nodes render well even with no agent.
-- **Project symbol pack:** the same data for the project's own C++ modules and plugins. Only this part needs the project built. Uploaded by the agent, keyed by repository and commit.
-- The renderer joins the parsed graph with the available packs. Missing data falls back to class and member names.
-
-**The plugin**
-
-- Installed in the engine's `Plugins` folder on the build agent only. Projects are not modified and developers never see it.
-- `"EnabledByDefault": true` in the `.uplugin`, so it loads without the project listing it. Editor-only module type, so it can never end up in a packaged game.
-- Shipped prebuilt per supported engine version and platform (built with `RunUAT BuildPlugin -Package=…`) for launcher installs. Source-built engines compile it with the engine.
-- Freeze the plugin name and dump format version early; old plugin versions will be running on agents.
-
-**One command for any CI**
-
-Setup must be as simple as possible: any CI service runs one command, with no further processing. The command is a wrapper script shipped with the plugin; it runs the BluediffDump commandlet and works for both project and plugin repositories (see Project and plugin repositories below).
-
-```sh
-$UE_ROOT/Engine/Plugins/Bluediff/Scripts/bluediff-dump.sh Game.uproject --commit $SHA --server https://bluediff.example.eu
-```
-
-- The upload token is read from an environment variable (for example `BLUEDIFF_TOKEN`). Tokens are created in the service with one of three scopes: a single repository, an organization (all its repositories), or a whole forge instance. A token only allows uploading agent data, and only for repositories within its scope.
-- The commandlet uploads its own output; CI does not handle files.
-- The dump is raw and versioned: plugin version, engine version, project, commit, the reflection data of loaded native classes, functions, properties, structs and enums with their metadata (display name, category, tooltip, compact title), and the editor's node text export for the assets the service asks for.
-
-**Per commit, only when needed**
-
-- The agent runs per commit, not per pull request.
-- `GET /api/agent/needed?repo=…&commit=…` tells CI whether a run is useful. The service already knows the changed files, so it answers "skip" when no C++ source, `.Build.cs` or plugin file changed since the last dump. CI can then skip the editor build entirely. Calling this check is optional; always running is also valid.
-
-**Project and plugin repositories**
-
-`UnrealEditor-Cmd` needs a `.uproject`, but a repository can also hold a single Unreal plugin. The Bluediff plugin therefore ships wrapper scripts (`.sh` and `.bat`) next to itself in the engine folder, and CI calls the script instead of the commandlet:
-
-```sh
-$UE_ROOT/Engine/Plugins/Bluediff/Scripts/bluediff-dump.sh <path to .uproject or .uplugin> --commit $SHA --server https://bluediff.example.eu
-```
-
-- Given a `.uproject`: run the `BluediffDump` commandlet on it directly.
-- Given a `.uplugin`:
-  1. If the plugin has C++ modules, build it with `RunUAT BuildPlugin -Plugin=<path> -Package=<temp dir>`.
-  2. Create a minimal temporary host project whose `.uproject` enables the plugin and the plugins it depends on (from the `.uplugin`'s `Plugins` list), with the built plugin linked into its `Plugins/` folder.
-  3. Run the `BluediffDump` commandlet on the host project.
-- The script can call the "is a run needed" endpoint itself, so always calling it from CI stays cheap.
-- Engine and marketplace plugins that the plugin depends on must already be installed on the agent's engine.
-
-On the service side:
-
-- Detect the repository kind from a `.uproject` or a `.uplugin` at the repository root.
-- In a plugin repository, `Content/` maps to `/<PluginName>/…` package paths instead of `/Game/…`; the parser needs this to resolve imports and links between assets.
-- The plugin's own C++ modules form a project symbol pack like any project's, and invalidation works the same way.
-
-**Invalidation is the service's job**
-
-Each parsed asset lists the native modules it imports (`/Script/<Module>`), read without the engine. When a new project symbol pack arrives, the service re-enriches every cached render whose asset imports a changed module. The agent never needs to know about dependencies.
-
-**Commits with no dump**
-
-Use the closest earlier commit on the same branch that has a project symbol pack, and label the render "symbols from `abc123`". With none at all, use the engine pack only.
-
-## Rendering and diff
-
-**Node rendering**
-
-- Title: from the symbol packs when available, otherwise the prettified class and member name.
-- Header colour from a lookup on the node class (events, function calls, pure functions, variables, macros, flow control). This is a style table, not knowledge of what nodes do.
-- Pins: inputs on the left, outputs on the right; exec and data pins told apart by pin category, coloured by type. Hidden pins are not drawn.
-- Wires drawn from `LinkedTo`. Node sizes are not stored in the file (except comment boxes), so compute them from title and pin count.
-- Comment boxes drawn behind their nodes.
-- Renderer: convert the normalized model back to Unreal's copy-paste text format and render it with the open-source `ueblueprint` web library, which draws graphs close to the editor's look from that text. Use it if it covers every need (read-only display, highlighting nodes by GUID for the diff, all supported engine versions, an acceptable license); otherwise write a custom SVG renderer from the same model. Check this at the start of phase 3.
-
-**Diff**
-
-- Match graphs by name, nodes by `NodeGuid`, pins by pin ID.
-- Node states: added, removed, moved, changed (pin default value, links, member, comment). Colours: green added, red removed, amber changed; moved-only nodes styled more quietly.
-- Alongside the graph, a text list of changes ("Added Print String in EventGraph", "Default of Duration changed 1.0 → 2.0"), each entry jumping to its node.
-- Class defaults and components: before/after property table.
-- View modes: side by side, and overlay (one graph, changes highlighted).
-
-**Per-file view**
-
-One file, two revisions. The main unit for embedding: used by injected previews in the forge's Files changed tab.
-
-**Whole-PR view**
-
-Opened from the commit status link. Lists every file changed by the pull request, never filtered: supported files with their preview, others marked "no preview" with a link to the forge's diff. The list is paginated and previews render lazily as they scroll into view, so a pull request with thousands of files still opens quickly. Each entry shows its status: rendered, partial (parsed without symbols), not supported.
-
-## Embedding and access control
-
-The main way Bluediff is used is as components embedded in other web pages: a browser extension, a script injected into the forge, or a forked forge. The service provides the components and a small loader; integrations only find where to place them.
-
-**Embed contract**
-
-- **Iframes are the product.** Each view is a page at a stable URL. Iframes keep the service's styles separate from the host page and keep the service's login cookie on its own domain.
-- **`embed.js` loader**, served by the service:
-
-  ```js
-  Bluediff.mount(element, { forge: "gitea-main", repo: "team/game", base, head, path });
-  ```
-
-  It creates the iframe, resizes it to its content, opens the connect popup when needed, and reports events.
-- **`postMessage` protocol, versioned:** `resize`, `loaded`, `unsupported`, `needs-auth`, `node-clicked`.
-- **`frame-ancestors` CSP:** an allowlist built from the configured forges and any extra origins in configuration.
-- **JSON API** next to the views, for integrations that want to draw their own UI.
-
-**Access control**
-
-Goal: forge users never need a separate account on Bluediff.
-
-| Case | How access is checked |
-| --- | --- |
-| Public repository | No check |
-| Whole-PR view from the commit status link | Signed link: the service signs forge, repository, commits and an expiry with an HMAC when it posts the status. No login. Anyone who can see the PR can already read the repository. |
-| Embedded previews of private repositories | OAuth login with the forge itself (Gitea and Forgejo are OAuth2 providers). After the user approves once, later logins need no prompt. |
-
-OAuth details:
-
-- Forge login and consent pages refuse to load inside iframes. The iframe therefore shows a "Connect" button that opens a popup; the popup completes the OAuth flow and closes. One click, once.
-- Host the service on the same parent domain as the forge (`git.example.eu` and `bluediff.example.eu`). Its session cookie is then same-site inside the iframe, which avoids most browsers' blocking of cross-site cookies in frames.
-- Long-lived session. After login, check the user's read access to each repository through the forge API, and cache the answer for a few minutes.
-
-## Optional forge page integration
-
-The service serves an optional script that adds preview buttons to the Files changed tab of Gitea and Forgejo pull requests. It is the only forge-specific front-end code the service maintains, and it exists only to make integration easier.
-
-**Installation is manual and documented, with no installer.** An admin adds this block to `<custom folder>/templates/custom/footer.tmpl` (for example `data/gitea/templates/custom/footer.tmpl` with the official Docker image) and restarts the forge:
+**Installing.** The admin copies the files into the forge's custom folder and adds one line to `templates/custom/footer.tmpl`:
 
 ```html
-<!-- bluediff:begin -->
-<script async src="https://bluediff.example.eu/integrations/loader.js"></script>
-<!-- bluediff:end -->
+<script type="module" src="{{AppSubUrl}}/assets/bluediff/bluediff.js?v=0.1.0"></script>
 ```
 
-The full admin guide is the separate page "Gitea and Forgejo pull request integration".
+The steps are in the [install guide](INSTALL.md).
 
-**Loader requirements**
-
-- Load asynchronously; never delay the forge page. Short timeouts on every call to the service. If the service is down, the page simply has no previews.
-- Read the forge version from `/api/v1/version` and load the script built for that forge and version. On an unknown version, do nothing rather than risk breaking the page.
-- On pull request Files changed pages only: find `.uasset` entries (watching for content that loads later), add a preview button to each supported one, and open the per-file view through `embed.js`.
-- Keep DOM selectors to a minimum and isolated per forge version; they break on forge upgrades.
-- The script runs with the user's forge session on every page. Document that whoever controls the service effectively controls forge accounts.
-
-## HTTP API and URL contract
-
-URLs are built from values any integration already knows. `{forge}` is the name of a configured forge, `{owner}/{repo}` the repository. Revisions are commit SHAs; a branch name is accepted but resolved and redirected to its SHA, so final URLs are cacheable. The paths below are a proposal; their shape, not their exact spelling, is the contract to keep stable once published.
-
-| Method and path | Purpose | Access |
-| --- | --- | --- |
-| `GET /v/{forge}/{owner}/{repo}/file?rev=…&path=…` | Embeddable render of one file at one revision | Session or public |
-| `GET /v/{forge}/{owner}/{repo}/diff?base=…&head=…&path=…` | Embeddable per-file diff | Session or public |
-| `GET /v/{forge}/{owner}/{repo}/pulls/{n}` | Whole-PR view | Signed link, session or public |
-| `GET /v/{forge}/{owner}/{repo}/texture?base=…&head=…&path=…` | On-demand texture compare (later phase) | Session or public |
-| `GET /api/{forge}/{owner}/{repo}/model?rev=…&path=…` | Normalized model of one file, JSON | Session or public |
-| `GET /api/{forge}/{owner}/{repo}/diff?base=…&head=…&path=…` | Diff result, JSON | Session or public |
-| `GET /api/{forge}/{owner}/{repo}/pulls/{n}` | Changed files of a PR with their support status, JSON | Session or public |
-| `GET /api/agent/needed?repo=…&commit=…` | Whether an agent run is useful for this commit | Agent token |
-| `POST /api/agent/dump` | Upload of an agent dump | Agent token |
-| `POST /hooks/{forge}` | Forge webhook; triggers an immediate poll | Webhook secret |
-| `GET /auth/{forge}/login`, `/auth/{forge}/callback`, `POST /auth/logout` | OAuth popup flow with the forge | — |
-| `GET /embed.js` | Embed loader | Public |
-| `GET /integrations/loader.js` | Optional forge page loader | Public |
-| `GET /healthz`, `GET /metrics` | Health and metrics | Internal |
-
-JSON responses and the `postMessage` protocol carry a version field. Errors use one JSON shape with a stable code, including `unsupported_type`, `unsupported_engine_version`, `too_large`, `parse_failed`, `needs_auth` and `forbidden`.
-
-## Security requirements
-
-- Never serve private repository content without a valid signed link or a session whose user can read that repository. A service token must never grant access to users who lack it.
-- Signed links: HMAC over every parameter that selects content, with an expiry; the signing key comes from configuration and can be rotated.
-- Parser hardening: every uploaded or fetched file is untrusted (bounds checks, limits on sizes, counts and recursion, a timeout per parse).
-- Agent tokens: scoped to a repository, an organization or a whole forge instance; upload only, limited to repositories in their scope, revocable. The service checks the scope on every upload. Agent dumps are untrusted input too and are validated against the dump format version.
-- Webhooks: verify the signature with the configured secret; ignore unknown repositories.
-- Forge service accounts: least privilege (read repositories, write commit statuses). Their tokens come from configuration or secrets, never from the database in plain text.
-- `frame-ancestors` allowlist on every embeddable page.
-- The optional forge page loader runs with forge users' sessions; operate the service with the same care as the forge, and say so in the admin documentation.
-
-## Deployment and configuration
-
-- One container image, deployed with Docker Compose behind the existing reverse proxy, on its own subdomain under the forge's parent domain (for example `bluediff.example.eu` next to `git.example.eu`).
-- Two kinds of storage: a PostgreSQL database (forges, repositories, last seen commits, posted statuses, agent tokens, symbol pack index), and a cache volume. The database must be backed up; the cache can be deleted at any time and is rebuilt on demand.
-- Engine symbol packs ship inside the image, one per supported engine version.
-- No change to the forge is required. The forge page integration is optional (see Optional forge page integration).
-
-**Configuration**
-
-| Setting | Scope |
+| Forge version | Folder for the files, inside the custom folder |
 | --- | --- |
-| Public base URL | Service |
-| Link signing key | Service |
-| Cache size budgets per layer, file size limit | Service |
-| Extra allowed `frame-ancestors` origins | Service |
-| Name, kind (`gitea` or `forgejo`), public URL, internal URL | Per forge |
-| Service account token | Per forge |
-| OAuth client ID and secret | Per forge |
-| Polling interval, webhook secret | Per forge |
-| None for repositories: every repository the service account can read is watched | Per forge |
+| Gitea 1.19 and 1.20 | `public/bluediff/` |
+| Gitea 1.21 and later, Forgejo 1.21 and later | `public/assets/bluediff/` |
 
-Secrets are read from environment variables or files, never stored in plain text in the database.
+### GitLab
 
-## Delivery phases
+One adapter covers two page designs. The newest versions say in each file's box which paths and commits they compare. The older ones do not, so the paths come from the lists that the page itself loads, and the commits from the API. GitLab's API accepts the browser's login for reading.
 
-Each phase ends with something usable and testable. Phase 1 is the riskiest; it decides whether the engine-free approach holds.
+| Page | How to find the versions |
+| --- | --- |
+| Commit | The API gives the parent |
+| Merge request | The commits are in the page, or in the API's list of versions. They are the last common commit and the head |
+| One commit, one version or two versions of a merge request | From the address |
 
-1. **Parser core.** Package header, name, import and export tables, tagged properties; Blueprint graphs and nodes with positions and members, no pins yet. Test set of real assets with their Ctrl+C exports. Done when node lists and positions match the exports.
-2. **Pins and links.** The pin block, including `FText`. Done when pins, defaults and links match the exports on the whole test set.
-3. **Renderer and diff on local files.** Normalized model, node rendering, GUID-based diff, change list, per-file view fed from local files through a development endpoint.
-4. **Gitea and Forgejo.** Adapter, fetching with LFS, cache layers, polling and optional webhooks, commit status with signed link, whole-PR view.
-5. **Symbol packs and Unreal plugin.** Engine packs for the supported versions, the plugin and its single command, agent endpoints, dependency-based invalidation, fallback to earlier commits.
-6. **Embedding.** `embed.js`, the `postMessage` protocol, `frame-ancestors`, OAuth popup login, the JSON API.
-7. **Optional forge page loader** and its admin documentation.
-8. **Later:** class defaults polish, data tables and data assets, materials, animation and widget Blueprints, on-demand textures, GitHub adapter.
+Every file comes from `/{project}/-/raw/{commit}/{path}`, which sends the real file for LFS, also when only the fork has it.
+
+- **Missing files.** GitLab gives the same answer for a file that does not exist and for one that LFS does not have. A second request to the API tells them apart.
+- **Boxes used again.** Older versions only draw the files in view, and use the same box for another file while the user scrolls. The script checks each box when the page changes, and removes a graph that is not for the current file.
+- **S3.** By default GitLab sends the browser to S3, so the bucket must allow the forge's address, or the user needs the extension.
+
+**Installing.** GitLab can load a custom script [since 17.1](https://docs.gitlab.com/administration/custom_html_header_tags/). Its own web server serves the files, from a folder that survives updates. Older versions, and GitLab.com, need the extension.
+
+### Browser extension
+
+For Chrome and Firefox, built from the same code. It is for forges that cannot load a custom script, and for users who do not manage the server. See the [guide](EXTENSION.md).
+
+| Part | What it does |
+| --- | --- |
+| Page script | Finds the files and downloads them, like the installed script |
+| Frame | Reads and draws the files. A page's rules forbid an extension from starting a worker in it, but not in a frame that belongs to the extension |
+| Background script | Starts the page script on the chosen sites, and downloads what S3 refuses to the page |
+| Menu | Turns sites on and off, and asks for the permission to read an S3 address |
+
+It runs on no site until the user chooses one. When a forge has the script too, only the first to start runs.
+
+### Other forges
+
+Added on demand. Each one needs its own adapter, so support for every forge is not promised.
+
+## Security and privacy
+
+- The script runs in every forge page with the user's login. Whoever controls its files can act as any user who opens a page. The install guide must say so, and the files are served by the forge itself, never from another site.
+- The script only reads. It sends nothing to the forge or to any other server.
+- The extension asks for one site at a time. Its background script only downloads files of the site that the request comes from, and any page can show its frame, but the frame only draws the files that it is given.
+- Every Blueprint is untrusted, since anyone who can push can submit one. The parser runs in a worker with a time limit and a size limit, and is fuzz tested. Limits: 64 MB per file, 10 seconds, 1 GB of memory, and 4 files at a time.
+- Names, comments and text from a file are shown as plain text, never as HTML.
+- If Bluediff fails, the forge's page keeps working as before.
+
+## Tests
+
+- **Parser:** public Blueprints from every version from 5.0 to 5.9. [uasset-reader-js](https://github.com/blueprintue/uasset-reader-js) (MIT) has one per version, but most are nearly empty. Larger ones come from open-source projects or an empty Unreal project. No private Blueprint is needed.
+- **Reference:** for some of them, the text that Unreal copies with Ctrl+C, which lists the same nodes and pins.
+- **Diff:** pairs of files with known changes.
+- **Forges:** browser tests on real servers in Docker, filled with real `git push`es: Gitea 1.19, the last release of each later series and the newest one, and on the oldest supported, long-term and newest Forgejo, and GitLab before and after custom scripts, with both page designs. Each one is tested with the installed files and with the extension.
+- **Storage:** files in git, in LFS on disk, in LFS on S3, and on S3 with `SERVE_DIRECT`.
+- **Browsers:** Chrome, Firefox and Safari. The extension: Chromium, and a shorter test in Firefox.
+
+## Delivery
+
+Each milestone ends with something usable. The first two start with a test of the riskiest part.
+
+1. [Read Blueprints in the browser](milestones/01-read-blueprints-in-the-browser.md)
+2. [Graph diff viewer](milestones/02-graph-diff-viewer.md), as a standalone page
+3. [Gitea and Forgejo](milestones/03-gitea-and-forgejo.md). This completes v0
+4. [Other forges](milestones/04-other-forges.md)
+
+Later: the other asset types listed under [Supported assets and versions](#supported-assets-and-versions).
 
 ## Open questions
 
-- Signed link lifetime, and what an expired link does: re-sign on request, or fall back to OAuth login.
-- Exact agent dump format and how the service tells the agent which assets to export node text for.
-- auto bibary merge for knows formats with given deterministic algorithms. Or possibility to quickly fix binary merge conflict
-- Integration with perforce
+- Automatic merge of binary files for known formats with deterministic algorithms, or a way to quickly fix a binary merge conflict. This would change the scope, since merging is a non-goal today.
+- Integration with Perforce. Its review tool, Swarm (now P4 Code Review), is a web page, so an adapter may be possible. This has not been studied.
 
+## Changes from the first design
+
+The [first design](milestones/full-service/DESIGN.md) described a complete service. It was replaced on December 27, 2026, because the goal is only to show graph diffs in the forge's pages.
+
+| First design | Now |
+| --- | --- |
+| Go service with PostgreSQL, job queue and cache | Static files served by the forge |
+| New parser written in Go | Existing parser, compiled for the browser |
+| OAuth login, signed links and service accounts | The user's existing forge login |
+| Polling, webhooks and commit status links | Nothing to watch: the diff is made when a page is opened |
+| Separate page for the whole pull request | The forge's own page |
+| Unreal plugin and symbol packs | Dropped. The cost is that display names set in a project's own C++ code are not shown |
+| Embed script, `postMessage` protocol and JSON API | Dropped: the viewer is already in the page |

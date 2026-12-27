@@ -1,0 +1,21 @@
+# One forge for the tests. Nothing is reachable from outside, and `down -v` removes everything.
+# Use run.sh to start it.
+services:
+  forge:
+    image: ${FORGE_IMAGE}
+    environment:
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__server__ROOT_URL: ${FORGE_URL:-http://forge:3000/}
+      GITEA__server__OFFLINE_MODE: "true"
+      GITEA__server__LFS_START_SERVER: "true"
+      GITEA__server__DISABLE_SSH: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__migrations__ALLOW_LOCALNETWORKS: "false"
+      GITEA__log__LEVEL: warn
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:3000/api/healthz -o /dev/null"]
+      interval: 1s
+      timeout: 5s
+      retries: 90
+

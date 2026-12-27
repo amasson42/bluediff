@@ -1,0 +1,240 @@
+import type { Page } from '@playwright/test';
+import { expect, extension, openGraphIn, seed, test } from '../browser';
+
+const { game, lfs, fork } = seed;
+/** SERVE_DIRECT with a bucket that refuses the browser: Gitea has another way to send LFS files, Forgejo only works with the extension. */
+const noLfs = !extension && /forgejo.*s3-refused/.test(process.env.FORGE_NAME!);
+
+const file = (page: Page, path: string) => page.locator('[data-new-filename]').and(page.locator(`[data-new-filename=${JSON.stringify(path)}]`));
+const notShown = (page: Page, path: string) => file(page, path).getByText('Binary file not shown');
+
+const openGraph = (page: Page, path: string) => openGraphIn(file(page, path));
+
+for (const r of [game, lfs]) {
+  const kind = r === game ? 'in git' : 'in LFS';
+
+  test.describe(`a commit, ${kind}`, () => {
+    test.skip(r === lfs && noLfs);
+    test('changed file', async ({ page }) => {
+      await page.goto(`${r.repo}/commit/${r.commits.changed}`);
+      const name = 'Content/WBP_Notification.uasset';
+      await expect(notShown(page, name)).toBeVisible();
+      const box = await openGraph(page, name);
+      await expect(box.locator('.pane')).toHaveCount(2);
+      await expect(box.locator('.node.added')).toHaveCount(3);
+      await expect(box.locator('.link.added')).toHaveCount(4);
+      await expect(notShown(page, name)).toBeHidden();
+      await file(page, name).getByRole('button', { name: 'Hide graph' }).click();
+      await expect(notShown(page, name)).toBeVisible();
+      await expect(box.locator('.pane').first()).toBeHidden();
+      await file(page, name).getByRole('button', { name: 'Graph', exact: true }).click();
+      await expect(box.locator('.pane').first()).toBeVisible();
+    });
+
+    test('added file, with special characters', async ({ page }) => {
+      await page.goto(`${r.repo}/commit/${r.commits.added}`);
+      const box = await openGraph(page, r.special);
+      await expect(box.locator('.pane')).toHaveCount(1);
+      await expect(box.locator('.node')).toHaveCount(83);
+      await expect(box.locator('.legend')).toBeHidden();
+    });
+
+    test('deleted file', async ({ page }) => {
+      await page.goto(`${r.repo}/commit/${r.commits.deleted}`);
+      const box = await openGraph(page, 'Content/Old/BP_Deleted.uasset');
+      await expect(box.locator('.pane')).toHaveCount(1);
+      await expect(box.locator('.node')).not.toHaveCount(0);
+    });
+
+    test('renamed and moved files', async ({ page }) => {
+      await page.goto(`${r.repo}/commit/${r.commits.renamed}`);
+      const box = await openGraph(page, 'Content/BP_After.uasset');
+      await expect(box.locator('.node')).not.toHaveCount(0);
+      const renamed = await file(page, 'Content/BP_After.uasset').evaluate((e) => (e as HTMLElement).dataset.oldFilename !== (e as HTMLElement).dataset.newFilename);
+      // Git sees a rename when enough of the file is the same. An LFS pointer is too short for that.
+      await expect(box.locator('.pane')).toHaveCount(renamed ? 2 : 1);
+
+      await page.goto(`${r.repo}/commit/${r.commits.moved}`);
+      const moved = await openGraph(page, 'Content/New/BP_Moved.uasset');
+      await expect(moved.locator('.note')).toContainText('No difference');
+    });
+
+    test('first commit and merge commit', async ({ page }) => {
+      await page.goto(`${r.repo}/commit/${r.root}`);
+      const first = await openGraph(page, 'Content/WBP_Notification.uasset');
+      await expect(first.locator('.pane')).toHaveCount(1);
+      await page.goto(`${r.repo}/commit/${r.commits.merge}`);
+      const merged = await openGraph(page, 'Content/WBP_Notification.uasset');
+      await expect(merged.locator('.node.added')).toHaveCount(3);
+    });
+
+    test('a file that is not a Blueprint', async ({ page }) => {
+      await page.goto(`${r.repo}/commit/${r.commits.mesh}`);
+      const name = 'Content/SM_Rock.uasset';
+      await openGraph(page, name);
+      await expect(file(page, name).getByRole('status')).toHaveText('This asset is a Static Mesh Actor, not a Blueprint.');
+      await expect(notShown(page, name)).toBeVisible();
+    });
+  });
+
+  test.describe(`a pull request, ${kind}`, () => {
+    test.skip(r === lfs && noLfs);
+    test('shows only its own changes', async ({ page }) => {
+      await page.goto(`${r.repo}/pulls/${r.pull}/files`);
+      await expect(page.locator('.bluediff-button').first()).toBeVisible();
+      const names = await page.locator('[data-new-filename]').evaluateAll((all) =>
+        all.filter((e) => e.querySelector('.bluediff-button')).map((e) => (e as HTMLElement).dataset.newFilename!));
+      expect(names).toContain('Content/WBP_Notification.uasset');
+      expect(names).toContain(r.special);
+      expect(names).not.toContain('README.md');
+      // It changed on main only.
+      expect(names).not.toContain('Content/WBP_HomeScreen.uasset');
+
+      const changed = await openGraph(page, 'Content/WBP_Notification.uasset');
+      await expect(changed.locator('.node.added')).toHaveCount(3);
+      const added = await openGraph(page, r.special);
+      await expect(added.locator('.node')).toHaveCount(83);
+      const deleted = await openGraph(page, 'Content/Old/BP_Deleted.uasset');
+      await expect(deleted.locator('.pane')).toHaveCount(1);
+      const moved = await openGraph(page, 'Content/New/BP_Moved.uasset');
+      await expect(moved.locator('.note')).toContainText('No difference');
+    });
+
+    test('a file that the page loads later', async ({ page }) => {
+      await page.goto(`${r.repo}/pulls/${r.largePull}/files`);
+      const name = 'Content/WBP_Notification.uasset';
+      await expect(file(page, name)).toHaveCount(0);
+      // Gitea loads the rest at once or in large parts, Forgejo 20 files at a time.
+      await expect(async () => {
+        if (await file(page, name).count()) return;
+        await page.locator('#diff-show-more-files').click({ timeout: 1000 });
+        await expect(file(page, name)).toHaveCount(1, { timeout: 500 });
+      }).toPass({ timeout: 30_000 });
+      const box = await openGraph(page, name);
+      await expect(box.locator('.node.added')).toHaveCount(3);
+    });
+
+    test('one commit, and a range of commits', async ({ page }) => {
+      const one = await page.goto(`${r.repo}/pulls/${r.pull}/commits/${r.commits.changed}`);
+      test.skip(one!.status() === 404, 'This version of the forge does not have these pages.');
+      await expect((await openGraph(page, 'Content/WBP_Notification.uasset')).locator('.node.added')).toHaveCount(3);
+      await page.goto(`${r.repo}/pulls/${r.pull}/files/${r.commits.changed}..${r.commits.deleted}`);
+      await expect((await openGraph(page, 'Content/Old/BP_Deleted.uasset')).locator('.node')).not.toHaveCount(0);
+      await expect((await openGraph(page, r.special)).locator('.node')).toHaveCount(83);
+    });
+    test('the first commits only', async ({ page }) => {
+      const shown = await page.goto(`${r.repo}/pulls/${r.pull}/files/${r.commits.renamed}`);
+      test.skip(shown!.status() === 404, 'This version of the forge does not have this page.');
+      await expect((await openGraph(page, 'Content/WBP_Notification.uasset')).locator('.node.added')).toHaveCount(3);
+      await expect((await openGraph(page, r.special)).locator('.node')).toHaveCount(83);
+      await expect((await openGraph(page, 'Content/Old/BP_Deleted.uasset')).locator('.pane')).toHaveCount(1);
+      const renamed = await file(page, 'Content/BP_After.uasset').evaluate((e) => (e as HTMLElement).dataset.oldFilename !== (e as HTMLElement).dataset.newFilename);
+      await expect((await openGraph(page, 'Content/BP_After.uasset')).locator('.pane')).toHaveCount(renamed ? 2 : 1);
+
+      // These changes are not in the pull request as a whole, and it starts at a newer commit than the one it was made from.
+      await page.goto(`${r.repo}/pulls/${r.undone.pull}/files/${r.undone.first}`);
+      const changed = await openGraph(page, 'Content/WBP_Notification.uasset');
+      await expect(changed.locator('.pane')).toHaveCount(2);
+      await expect(changed.locator('.node.added')).toHaveCount(3);
+      const added = await openGraph(page, 'Content/BP_Short.uasset');
+      await expect(added.locator('.pane')).toHaveCount(1);
+      await expect(added.locator('.node')).toHaveCount(83);
+      // Main changed this one before it was merged: the forge shows that change backwards.
+      const main = await openGraph(page, 'Content/WBP_HomeScreen.uasset');
+      await expect(main.locator('.pane')).toHaveCount(2);
+      await expect(main.locator('.node.removed, .node.changed')).not.toHaveCount(0);
+    });
+
+  });
+}
+
+test('a pull request from a fork, whose LFS files are in the fork', async ({ page }) => {
+  test.skip(noLfs);
+  await page.goto(`${fork.repo}/pulls/${fork.pull}/files`);
+  const box = await openGraph(page, 'Content/WBP_HomeScreen.uasset');
+  await expect(box.locator('.pane')).toHaveCount(2);
+  await expect(box.locator('.node.changed')).not.toHaveCount(0);
+});
+
+test('loads the viewer only when it is opened, and works from the keyboard', async ({ page }) => {
+  test.skip(extension, 'About the files that the forge serves.');
+  const requests: string[] = [];
+  page.on('request', (r) => /bluediff/.test(r.url()) && requests.push(r.url().replace(/.*\/bluediff\//, '').replace(/\?.*/, '')));
+  await page.goto(`${game.repo}/commit/${game.commits.changed}`);
+  const button = page.locator('.bluediff-button');
+  await expect(button).toBeVisible();
+  expect(requests).toEqual(['bluediff.js']);
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pane')).toHaveCount(2);
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+});
+
+for (const [theme, background, graph] of [['light', '#fff', 'rgb(238, 240, 242)'], ['dark', '#111', 'rgb(26, 28, 31)']] as const) {
+  test(`follows the ${theme} theme of the forge, not of the system`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme === 'light' ? 'dark' : 'light' });
+    await page.goto(`${game.repo}/commit/${game.commits.changed}`);
+    await page.evaluate((color) => (document.body.style.background = color), background);
+    const box = await openGraph(page, 'Content/WBP_Notification.uasset');
+    await expect(box.locator('.bluediff')).toHaveCSS('color-scheme', theme);
+    await expect(box.locator('.pane').first()).toHaveCSS('background-color', graph);
+    await expect(box.locator('.node:not(.added) > .body').first()).toHaveCSS('fill', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(38, 41, 46)');
+    await expect(box.locator('.bluediff .link').first()).not.toHaveCSS('stroke', 'none');
+  });
+}
+
+test.describe('when something fails, the page keeps working and says why', () => {
+  const name = 'Content/WBP_Notification.uasset';
+
+  test('LFS file missing, then found on a second try', async ({ page }) => {
+    test.skip(noLfs);
+    // What the forge does when it does not have the file.
+    const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${'0'.repeat(64)}\nsize 5\n`;
+    await page.route('**/media/**', (r) => r.fulfill({ body: pointer }));
+    await page.goto(`${lfs.repo}/pulls/${lfs.pull}/files`);
+    await openGraph(page, name);
+    await expect(file(page, name).getByRole('status')).toContainText('git lfs push');
+    await expect(notShown(page, name)).toBeVisible();
+    await page.unroute('**/media/**');
+    const box = await openGraph(page, name);
+    await expect(box.locator('.node.added')).toHaveCount(3);
+    await expect(file(page, name).getByRole('status')).toHaveCount(0);
+  });
+
+  test('download blocked', async ({ page }) => {
+    await page.route(/\/media\/|\/info\/lfs\//, (r) => r.abort());
+    await page.goto(`${lfs.repo}/commit/${lfs.commits.changed}`);
+    const box = await openGraph(page, name);
+    // The extension downloads it itself.
+    if (extension) await expect(box.locator('.node.added')).toHaveCount(3);
+    else await expect(file(page, name).getByRole('status')).toContainText('SERVE_DIRECT');
+  });
+
+  test('S3 refuses the browser', async ({ page }) => {
+    test.skip(!noLfs);
+    await page.goto(`${lfs.repo}/pulls/${lfs.pull}/files`);
+    await openGraph(page, name);
+    await expect(file(page, name).getByRole('status')).toContainText('SERVE_DIRECT');
+    await expect(notShown(page, name)).toBeVisible();
+  });
+
+  test('viewer missing', async ({ page }) => {
+    test.skip(extension, 'About the files that the forge serves.');
+    await page.route('**/bluediff/open-*.js', (r) => r.fulfill({ status: 404 }));
+    await page.goto(`${game.repo}/commit/${game.commits.changed}`);
+    await openGraph(page, name);
+    await expect(file(page, name).getByRole('status')).toBeVisible();
+    await expect(notShown(page, name)).toBeVisible();
+  });
+
+  test('script broken', async ({ page, errors }) => {
+    test.skip(extension, 'About the files that the forge serves.');
+    await page.route('**/bluediff/bluediff.js*', (r) => r.fulfill({ contentType: 'text/javascript', body: 'throw new Error("broken")' }));
+    await page.goto(`${game.repo}/commit/${game.commits.changed}`);
+    await expect(notShown(page, name)).toBeVisible();
+    await expect(page.locator('.bluediff-button')).toHaveCount(0);
+    await file(page, name).locator('.fold-file').click();
+    await expect(notShown(page, name)).toBeHidden();
+    expect(errors.splice(0)).toEqual(['broken']);
+  });
+});

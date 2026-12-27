@@ -1,0 +1,19 @@
+# The forge is under /git/ of another web server.
+services:
+  proxy:
+    image: nginx:alpine
+    depends_on: [forge]
+    configs:
+      - source: nginx
+        target: /etc/nginx/conf.d/default.conf
+configs:
+  nginx:
+    content: |
+      server {
+        listen 80;
+        client_max_body_size 100m;
+        location /git/ {
+          proxy_pass http://forge:3000/;
+          proxy_set_header Host $$http_host;
+        }
+      }

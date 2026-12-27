@@ -1,0 +1,48 @@
+# Bluediff milestones
+
+**Goal:** show Blueprint changes as graphs, inside the pull request and commit pages of a self-hosted git forge.
+
+The design is in [DESIGN.md](../DESIGN.md).
+
+**Approach:** a script added to the forge's pages. For each changed `.uasset`, it downloads both versions from the forge with the user's own login, reads them in the browser, and draws the two graphs with the changes highlighted. There is no separate server, database or login, and no file leaves the browser.
+
+| # | Milestone | What you have at the end |
+| --- | --- | --- |
+| 1 | [Read Blueprints in the browser](01-read-blueprints-in-the-browser.md) | Nodes, pins and links from any UE 5 Blueprint, without the engine |
+| 2 | [Graph diff viewer](02-graph-diff-viewer.md) | A page where you drop two files and see the graph diff |
+| 3 | [Gitea and Forgejo](03-gitea-and-forgejo.md) | The same viewer inside pull request and commit pages |
+| 4 | [Other forges](04-other-forges.md) | A browser extension, and GitLab support |
+
+## How the plan meets each requirement
+
+| Requirement | Answer | Limit |
+| --- | --- | --- |
+| Graph diff injected in the page | The script adds the viewer to each `.uasset` in the diff | |
+| Gitea 1.19 or newer, and Forgejo | One script for both. The page markers and download addresses it needs are the same from Gitea 1.19 to 28.5 and in Forgejo | |
+| Any other self-hosted git | GitLab is done. For others, a small adapter per forge, with a [guide](../ADAPTERS.md). A browser extension covers forges that cannot load a custom script | Each forge needs its own adapter |
+| LFS on S3 or on local disk | The script downloads through the forge, which reads the file from wherever it is stored | On Forgejo with `SERVE_DIRECT = true`, and on GitLab without `proxy_download`, the S3 bucket must allow requests from the forge's address. The extension does not need this |
+| Any UE 5 version | The chosen parser read public Blueprints from every version from 5.0 to 5.9 | The Blueprints of your project may use nodes from plugins that no test file has. They still appear, with less detail |
+| Your Blueprints stay private | Tests use public Blueprints. The page from milestone 2 lets you try your own files without uploading them | |
+
+## Tools to reuse
+
+| Part | Tool | License | Why |
+| --- | --- | --- | --- |
+| Parser | [rust-uasset](https://github.com/tera8m4/rust-uasset) | MIT-0 | Reads nodes, pins, default values, links and comments, and works from memory, so it can be compiled for the browser |
+| Test files | [uasset-reader-js](https://github.com/blueprintue/uasset-reader-js) | MIT | Blueprints saved by every version from 5.0 to 5.9 |
+
+Not chosen: ueblueprint for the drawing, because it is an editor with no read-only mode and is slow with large graphs; the parser in uasset-reader-js, which guesses pins by scanning bytes and does not read their default values, and BlueprintReview, whose posts mention no license and no way to embed it.
+
+## Checked and not checked
+
+Checked by running it: the parser, on 261 public Blueprints and on damaged files, and as WebAssembly in Chromium, Firefox and WebKit, on a page with the same script policy as Gitea 28.
+
+Checked on real servers, in private repositories: the last release of each Gitea series from 1.19 to 28.5, and Forgejo 1.21, 7, 10, 11, 13, 15, 16 and 17, in Chromium, Firefox and WebKit. LFS on S3, on S3 with `SERVE_DIRECT`, and a forge under a sub-path, on the newest versions only.
+
+Also on real servers: GitLab 16.11 (extension only), 17.1, 18.11 and 19.7, with files in git, in LFS on disk, and on 19.7 in LFS on S3 and under a sub-path. All in Chromium, and 18.11 and the sub-path also in Firefox and WebKit. The extension in Chromium on these and on Gitea and Forgejo, with a shorter test in Firefox.
+
+**Not run yet:** the browser's own permission window, which a test cannot click, Safari itself, and a comparison of nodes and pins with the text that Unreal copies. The drawing was compared with one picture of the editor, of a large event graph.
+
+## The earlier plan
+
+[full-service/](full-service/README.md) holds the first design, for a complete service, and its task lists. It is kept for reference only.

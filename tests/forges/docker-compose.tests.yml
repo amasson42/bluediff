@@ -1,0 +1,30 @@
+# The tests themselves, next to the forge.
+services:
+  tests:
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
+    profiles: [tests]
+    init: true
+    # A browser that crashes would leave gigabytes in the project folder.
+    ulimits:
+      core: 0
+    user: ${TEST_USER:-1000:1000}
+    working_dir: /workspace
+    environment:
+      HOME: /tmp
+      FORGE_URL: ${FORGE_URL:-http://forge:3000/}
+      FORGE_NAME: ${FORGE_NAME:-forge}
+      FORGE_KIND: ${FORGE_KIND:-gitea}
+      EXTENSION: ${EXTENSION:-}
+    volumes:
+      - ../..:/workspace
+
+  # Playwright cannot add an extension to Firefox, so this one is driven through its own remote control.
+  firefox:
+    image: selenium/standalone-firefox:151.0
+    profiles: [tests]
+    shm_size: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:4444/status | grep -q '\"ready\": *true'"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
