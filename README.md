@@ -25,6 +25,8 @@ Then open `http://localhost:8090`. Nothing else has to be installed, and files s
 
 Only the machine itself can open that address. For another address, set `BLUEDIFF_ADDRESS`, or put your reverse proxy settings in `docker-compose.override.yml`, which git ignores. The container listens on port 8080.
 
+**Published image.** On GitHub, [a workflow](.github/workflows/docker.yml) builds this page and publishes it as `ghcr.io/<owner>/<repository>`, for Intel/AMD and ARM: `main` for each push to the main branch, and `latest` with the version number for each tag such as `v0.1.0`.
+
 ## Build without Docker
 
 You need Rust with the `wasm32-unknown-unknown` target, and Node 24.
