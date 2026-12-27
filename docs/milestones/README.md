@@ -1,0 +1,45 @@
+# Bluediff milestones
+
+**Goal:** show Blueprint changes as graphs, inside the pull request and commit pages of a self-hosted git forge.
+
+The design is in [DESIGN.md](../DESIGN.md).
+
+**Approach:** a script added to the forge's pages. For each changed `.uasset`, it downloads both versions from the forge with the user's own login, reads them in the browser, and draws the two graphs with the changes highlighted. There is no separate server, database or login, and no file leaves the browser.
+
+| # | Milestone | What you have at the end |
+| --- | --- | --- |
+| 1 | [Read Blueprints in the browser](01-read-blueprints-in-the-browser.md) | Nodes, pins and links from any UE 5 Blueprint, without the engine |
+| 2 | [Graph diff viewer](02-graph-diff-viewer.md) | A page where you drop two files and see the graph diff |
+| 3 | [Gitea and Forgejo](03-gitea-and-forgejo.md) | The same viewer inside pull request and commit pages |
+| 4 | [Other forges](04-other-forges.md) | A browser extension, and GitLab support |
+
+## How the plan meets each requirement
+
+| Requirement | Answer | Limit |
+| --- | --- | --- |
+| Graph diff injected in the page | The script adds the viewer to each `.uasset` in the diff | |
+| Gitea 1.19 or newer, and Forgejo | One script for both. The page markers and download addresses it needs are the same from Gitea 1.19 to 28.5 and in Forgejo | |
+| Any other self-hosted git | A small adapter per forge, and a browser extension for forges that cannot load a custom script | Each forge needs its own adapter |
+| LFS on S3 or on local disk | The script downloads through the forge, which reads the file from wherever it is stored | If the forge has `SERVE_DIRECT = true`, the S3 bucket must allow requests from the forge's address |
+| Any UE 5 version | The chosen parser covers UE 4.21 to 5.8 | 5.9 has to be tested |
+| Your Blueprints stay private | Tests use public Blueprints. The page from milestone 2 lets you try your own files without uploading them | |
+
+## Tools to reuse
+
+| Part | Tool | License | Why |
+| --- | --- | --- | --- |
+| Parser | [rust-uasset](https://github.com/tera8m4/rust-uasset) | MIT-0 | Reads nodes, pins, default values, links and comments, and works from memory, so it can be compiled for the browser |
+| Graph drawing | [ueblueprint](https://github.com/barsdeveloper/ueblueprint) | MIT | Draws graphs like the Unreal editor. No longer developed, so expect to keep a copy |
+| Test files | [uasset-reader-js](https://github.com/blueprintue/uasset-reader-js) | MIT | Blueprints saved by every version from 5.0 to 5.9 |
+
+Not chosen: the parser in uasset-reader-js, which guesses pins by scanning bytes and does not read their default values, and BlueprintReview, whose posts mention no license and no way to embed it.
+
+## Checked and not checked
+
+Checked in December 2026 by reading source code: page markers, download addresses and S3 behaviour in Gitea and Forgejo, Gitea 28's script security policy, and what each parser reads.
+
+**Nothing has been run yet.** The first tasks of milestones 1 and 2 test the two riskiest points: the parser on real files, and the drawing library in read-only mode.
+
+## The earlier plan
+
+[full-service/](full-service/README.md) holds the first design, for a complete service, and its task lists. It is kept for reference only.
