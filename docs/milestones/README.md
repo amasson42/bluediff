@@ -21,7 +21,7 @@ The design is in [DESIGN.md](../DESIGN.md).
 | Gitea 1.19 or newer, and Forgejo | One script for both. The page markers and download addresses it needs are the same from Gitea 1.19 to 28.5 and in Forgejo | |
 | Any other self-hosted git | A small adapter per forge, and a browser extension for forges that cannot load a custom script | Each forge needs its own adapter |
 | LFS on S3 or on local disk | The script downloads through the forge, which reads the file from wherever it is stored | If the forge has `SERVE_DIRECT = true`, the S3 bucket must allow requests from the forge's address |
-| Any UE 5 version | The chosen parser covers UE 4.21 to 5.8 | 5.9 has to be tested |
+| Any UE 5 version | The chosen parser read public Blueprints from every version from 5.0 to 5.9 | For 5.1 and 5.4, only empty ones were found |
 | Your Blueprints stay private | Tests use public Blueprints. The page from milestone 2 lets you try your own files without uploading them | |
 
 ## Tools to reuse
@@ -38,7 +38,9 @@ Not chosen: the parser in uasset-reader-js, which guesses pins by scanning bytes
 
 Checked in December 2026 by reading source code: page markers, download addresses and S3 behaviour in Gitea and Forgejo, Gitea 28's script security policy, and what each parser reads.
 
-**Nothing has been run yet.** The first tasks of milestones 1 and 2 test the two riskiest points: the parser on real files, and the drawing library in read-only mode.
+Checked by running it: the parser, on 74 public Blueprints and on damaged files.
+
+**Not run yet:** the parser as WebAssembly in a browser, the drawing library in read-only mode, and anything inside a real Gitea or Forgejo.
 
 ## The earlier plan
 

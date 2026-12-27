@@ -1,0 +1,11 @@
+# Copy of rust-uasset
+
+Source: [tera8m4/rust-uasset](https://github.com/tera8m4/rust-uasset), commit `a44eb3993170b358e77d2860554514831ec7a9fa` (version 0.6.0), license MIT-0.
+
+Changes made for Bluediff:
+
+- The command-line programs, tests and README are left out.
+- `src/package.rs`: the name, import and export tables no longer reserve memory for a count that the file cannot hold. A damaged file could ask for 44 GB.
+- `src/object.rs`: the "pure cast" flag is also read on `K2Node_ClassDynamicCast`, which saves it like `K2Node_DynamicCast`.
+
+To update: copy `src/` and `Cargo.toml` from the new version, apply the changes that are still needed, then run all tests.

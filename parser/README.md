@@ -1,0 +1,14 @@
+# Bluediff parser
+
+Reads a Blueprint from memory and returns its graphs, nodes, pins, links, variables, components and defaults as JSON. The format is in [src/model.rs](src/model.rs).
+
+```sh
+cargo test --release                                      # all tests
+BLUEDIFF_ASSETS=/my/blueprints cargo test --release       # also checks your own files; nothing is copied
+BLUEDIFF_FUZZ_SECONDS=600 cargo test --release            # searches longer for crashes on damaged files
+cargo run --release --bin inspect -- File.uasset          # one summary line per file, or --json
+```
+
+If cargo runs in a container, the folder must be visible in it, and variables are passed with `--config 'env.BLUEDIFF_ASSETS="/workspace/…"'`.
+
+The code that reads Unreal's format is [rust-uasset](vendor/rust-uasset/BLUEDIFF.md). The test Blueprints and their licenses are listed in [tests/assets/NOTICE.md](tests/assets/NOTICE.md).

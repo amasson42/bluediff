@@ -53,14 +53,11 @@ The forge decides what the user can read, as for any other download. No file lea
 | Part | Choice | Why |
 | --- | --- | --- |
 | Page script and viewer | TypeScript, built with Vite | Runs in the page. The script stays small, and the viewer loads only when a graph is opened |
-| Parser | [rust-uasset](https://github.com/tera8m4/rust-uasset) (MIT-0), compiled to WebAssembly | Reads nodes, pins, default values, links and comments from UE 4.21 to 5.8, and works from memory |
+| Parser | [rust-uasset](https://github.com/tera8m4/rust-uasset) (MIT-0), compiled to WebAssembly | Reads nodes, pins, default values, links and comments from UE 4.21 to 5.9, and works from memory. The repository holds a [copy with small fixes](../parser/vendor/rust-uasset/BLUEDIFF.md) |
 | Parser host | Web worker loaded from its own file | Gitea 28's security policy blocks WebAssembly in the page, but a worker loaded from a file follows its own policy. A slow or broken file cannot freeze the page |
 | Graph drawing | [ueblueprint](https://github.com/barsdeveloper/ueblueprint) (MIT) | Draws graphs like the Unreal editor from Unreal's copy-paste text. No longer developed, so Bluediff keeps its own copy |
 
-Both tools are pinned to a fixed version. Each has a fallback if it fails its first test:
-
-- **Parser:** port the reading part of [bplens](https://pypi.org/project/bplens/) 0.2.0 to TypeScript. That release is MIT; later versions use a custom license.
-- **Drawing:** our own SVG renderer, from the same data.
+Both tools stay at a fixed version. The parser passed its first test on 74 public Blueprints. If the drawing library fails its own, the fallback is our own SVG renderer, from the same data.
 
 ## Supported assets and versions
 
@@ -73,7 +70,7 @@ Both tools are pinned to a fixed version. Each has a fallback if it fails its fi
 | Textures | Before and after image | Later |
 | Maps and anything else | Not handled | — |
 
-- v0 supports files saved by Unreal Engine 5.0 to 5.8. Files from 5.9 are tested and supported if the parser reads them correctly.
+- v0 supports files saved by Unreal Engine 5.0 to 5.9.
 - A file saved by an unknown newer version is tried anyway, and shown with a warning.
 - A file that is not handled keeps the forge's normal display. Opening it says why there is no graph.
 
