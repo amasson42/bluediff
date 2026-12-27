@@ -6,7 +6,8 @@ import { parseDiff, type DiffEntry } from './diff-file';
 import { blobId } from './sha1';
 
 type Page =
-  | { kind: 'pull'; repo: string; number: string }
+  /** `until` is there when the page only shows the first commits of the pull request, up to this one. */
+  | { kind: 'pull'; repo: string; number: string; until?: string }
   /** `before` is only known when it is in the address. */
   | { kind: 'commits'; repo: string; after: string; before?: string };
 
@@ -22,8 +23,8 @@ export function giteaPage(path: string): Page | undefined {
   const [, repo, number, view, commits] = match as unknown as [string, string, string, string, string?];
   if (!commits) return view === 'files' ? { kind: 'pull', repo, number } : undefined;
   const range = new RegExp(`^(?:(${SHA})\\.\\.)?(${SHA})$`).exec(commits);
-  // `/files/{commit}` compares with a commit that is not in the address, and means different things in Gitea and Forgejo.
-  if (!range || (view === 'files' && !range[1])) return undefined;
+  if (!range) return undefined;
+  if (view === 'files' && !range[1]) return { kind: 'pull', repo, number, until: range[2]! };
   return { kind: 'commits', repo, before: range[1], after: range[2]! };
 }
 
@@ -57,45 +58,62 @@ export function gitea(): Adapter | undefined {
     }
 
     const address = `${repo}/pulls/${page.number}.diff`;
-    const find = (entries: DiffEntry[]) => {
-      const entry = entries.find((e) => e.newPath === file.newPath && e.oldPath === file.oldPath);
-      if (!entry) throw new DownloadError('not_found', 'This file is not in the current version of the pull request. Reload the page.');
-      return entry;
-    };
-    const entry = find(await once('light', () => readDiff(address)));
+    const entries = await once('light', () => readDiff(address));
     const blob = async (id: string) => {
       const content = await stored(repo, `blob/${id}`);
       if (!content) throw notFound();
       return content;
     };
-    // For LFS files the diff only gives short IDs, which cannot be downloaded. It holds the pointers, so their full IDs can be computed.
-    const pointerId = (pointer: string | undefined, short: string | undefined) => {
-      const id = pointer && blobId(pointer);
-      return id && short && id.startsWith(short) ? id : undefined;
+    /** One side of a change in the whole pull request. */
+    const side = async (entry: DiffEntry, old: boolean): Promise<Blob | undefined> => {
+      if (old ? entry.added : entry.deleted) return undefined;
+      if (isOnlyMoved(entry)) return (await atCommit(repo, await head(), entry.newPath)) ?? Promise.reject(notFound());
+      // For LFS files the diff only gives short IDs, which cannot be downloaded. It holds the pointers, so their full IDs can be computed.
+      const [pointer, short] = old ? [entry.oldPointer, entry.oldId] : [entry.newPointer, entry.newId];
+      const pointerId = pointer && blobId(pointer);
+      if (pointerId && short && pointerId.startsWith(short)) return blob(pointerId);
+      // For files in git, only the full diff has complete IDs. It is large, so it is only read when needed.
+      const full = findEntry(await once('full', () => readDiff(`${address}?binary=true`)), entry);
+      const id = old ? full?.oldId : full?.newId;
+      if (!id) throw notFound();
+      return blob(id);
     };
-    const oldPointer = pointerId(entry.oldPointer, entry.oldId);
-    const newPointer = pointerId(entry.newPointer, entry.newId);
-    // A file that goes from git to LFS has only one pointer: the full diff below knows both sides.
-    if ((oldPointer || entry.added) && (newPointer || entry.deleted)) {
-      const [before, after] = await Promise.all([oldPointer && blob(oldPointer), newPointer && blob(newPointer)]);
-      return { before: before || undefined, after: after || undefined };
+    const head = async () => {
+      const shown = page.until ? await once('head', () => lastCommit(repo, page.number)) : headCommit(file.box, repo);
+      if (!shown) throw notFound();
+      return shown;
+    };
+
+    if (page.until) {
+      // The page compares with the commit where the pull request starts, which it does not name. The whole pull request starts there too.
+      const start = async () => {
+        const entry = entries.find((e) => !e.added && e.oldPath === file.oldPath);
+        if (entry) return side(entry, true);
+        // A new file in the whole pull request was not there at the start. A file that is not in it is the same at the start and at the end.
+        return entries.some((e) => e.newPath === file.oldPath) ? undefined : atCommit(repo, await head(), file.oldPath);
+      };
+      const [before, after] = await Promise.all([start(), atCommit(repo, page.until, file.newPath)]);
+      if (!before && !after) throw notFound();
+      return { before, after };
     }
-    if (!entry.oldId && !entry.newId) {
-      // Moved without a change: both versions are the one in the head commit.
-      const head = headCommit(file.box, repo);
-      const same = head && (await atCommit(repo, head, file.newPath));
-      if (!same) throw notFound();
+
+    const entry = findEntry(entries, file);
+    if (!entry) throw new DownloadError('not_found', 'This file is not in the current version of the pull request. Reload the page.');
+    if (isOnlyMoved(entry)) {
+      const same = await side(entry, false);
       return { before: same, after: same };
     }
-    // For files in git, only the full diff has complete IDs. It is large, so it is only read when needed.
-    const { oldId, newId, added, deleted } = find(await once('full', () => readDiff(`${address}?binary=true`)));
-    if (!oldId || !newId) throw notFound();
-    const [before, after] = await Promise.all([added ? undefined : blob(oldId), deleted ? undefined : blob(newId)]);
+    const [before, after] = await Promise.all([side(entry, true), side(entry, false)]);
     return { before, after };
   };
 
   return { buttonClass: 'ui basic tiny button', files, versions };
 }
+
+const findEntry = (entries: DiffEntry[], { oldPath, newPath }: { oldPath: string; newPath: string }) => entries.find((e) => e.newPath === newPath && e.oldPath === oldPath);
+
+/** Moved without a change: the diff has no IDs. */
+const isOnlyMoved = (entry: DiffEntry) => !entry.oldId && !entry.newId;
 
 async function readDiff(address: string): Promise<DiffEntry[]> {
   const content = await download(address);
@@ -164,6 +182,12 @@ function headCommit(box: HTMLElement, repo: string): string | undefined {
     }
   }
   return undefined;
+}
+
+/** The newest commit of a pull request, from the list that the page's own commit menu uses. */
+async function lastCommit(repo: string, number: string): Promise<string | undefined> {
+  const list = await download(`${repo}/pulls/${number}/commits/list`);
+  return list && (JSON.parse(await list.text()) as { commits?: { id: string }[] }).commits?.[0]?.id;
 }
 
 /** The first parent, which the forge compares with. `undefined` for the first commit of a repository. */

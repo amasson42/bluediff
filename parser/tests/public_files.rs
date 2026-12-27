@@ -59,6 +59,16 @@ fn covers_every_ue5_version() {
     }
 }
 
+/// Some engines built from source leave the version out of the file, so this goes by the names of the files.
+#[test]
+fn every_ue5_version_has_a_real_graph() {
+    for minor in 0..=9 {
+        let prefix = format!("5.{minor}_");
+        let largest = blueprints().iter().filter(|(name, ..)| name.starts_with(&prefix)).map(|(_, _, m)| nodes(m).count()).max();
+        assert!(largest >= Some(10), "the largest Blueprint saved by 5.{minor} has {largest:?} nodes");
+    }
+}
+
 #[test]
 fn nothing_is_missing_or_half_read() {
     for (name, data, m) in blueprints() {
@@ -174,6 +184,10 @@ fn says_why_a_file_has_no_graph() {
     assert_eq!((mesh.code, mesh.message.as_str()), ("not_a_blueprint", "This asset is a Static Mesh Actor, not a Blueprint."));
     let whole = std::fs::read(assets().join("5.2_BP_Enemy.uasset")).unwrap();
     assert_eq!(code(&whole[..2000]), "damaged");
+    // Packaged files have zeros in place of the versions.
+    let mut packaged = whole;
+    packaged[8..24].fill(0);
+    assert_eq!(code(&packaged), "cooked");
 }
 
 #[test]

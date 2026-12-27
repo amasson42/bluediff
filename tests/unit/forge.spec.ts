@@ -12,8 +12,9 @@ test('knows which pages have a diff', () => {
   expect(giteaPage(`/git/me/game/commit/${sha}`)).toEqual({ kind: 'commits', repo: '/git/me/game', after: sha });
   expect(giteaPage('/me/game/pulls/12/files')).toEqual({ kind: 'pull', repo: '/me/game', number: '12' });
   expect(giteaPage(`/me/game/pulls/12/commits/${sha}`)).toEqual({ kind: 'commits', repo: '/me/game', before: undefined, after: sha });
+  expect(giteaPage(`/me/game/pulls/12/files/${sha}`)).toEqual({ kind: 'pull', repo: '/me/game', number: '12', until: sha });
   expect(giteaPage(`/me/game/pulls/12/files/${sha}..${other}`)).toEqual({ kind: 'commits', repo: '/me/game', before: sha, after: other });
-  for (const path of ['/', '/me/game', '/me/game/pulls/12', '/me/game/pulls/12/commits', '/me/game/pulls', `/me/game/wiki/commit/${sha}`, `/me/game/src/commit/${sha}/a.uasset`, `/me/game/pulls/1/files/${sha}`]) {
+  for (const path of ['/', '/me/game', '/me/game/pulls/12', '/me/game/pulls/12/commits', '/me/game/pulls', `/me/game/wiki/commit/${sha}`, `/me/game/src/commit/${sha}/a.uasset`]) {
     expect(giteaPage(path), path).toBeUndefined();
   }
 });

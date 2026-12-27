@@ -85,7 +85,7 @@ async function upload(repo, user, content) {
   if (actions?.upload) {
     // `fetch` sets this one itself.
     const headers = Object.fromEntries(Object.entries(actions.upload.header ?? {}).filter(([name]) => name.toLowerCase() !== 'transfer-encoding'));
-    const sent = await fetch(actions.upload.href.replace(/^https?:\/\/[^/]+\/(git\/)?/, url), { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/octet-stream' }, body: content });
+    const sent = await fetch(actions.upload.href.replace(/^https?:\/\/[^/]+\/(git(lab)?\/)?/, url), { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/octet-stream' }, body: content });
     if (!sent.ok) throw new Error(`LFS upload: ${sent.status} ${await sent.text()}`);
   }
   return Buffer.from(`version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize ${content.length}\n`);
@@ -177,7 +177,21 @@ async function fill(repo, lfs) {
     const second = await versionOf(commits.added);
     versions = { number, first, second };
   }
-  return { versions, repo, root, moved, head, commits, pull, largePull, special };
+  // A pull request that merges main halfway, then undoes its own changes: as a whole, it changes nothing.
+  let undone;
+  if (!onGitlab) {
+    git('checkout', '-q', '-b', 'undone', root);
+    await put('Content/WBP_Notification.uasset', '5.6_WBP_Notification');
+    await put('Content/BP_Short.uasset', '5.2_BP_Enemy');
+    const first = commit('Try something');
+    git('merge', '-q', '--no-ff', '-m', 'Merge main', 'main');
+    git('checkout', '-q', 'main', '--', 'Content/WBP_Notification.uasset');
+    rmSync(join(folder, 'Content/BP_Short.uasset'));
+    commit('Undo it');
+    git('push', '-q', 'origin', 'undone');
+    undone = { first, pull: await openPull(repo, 'Undone', 'undone') };
+  }
+  return { versions, undone, repo, root, moved, head, commits, pull, largePull, special };
 }
 
 const seeded = { password, game: await fill('alice/game', false), lfs: await fill('alice/lfs', true) };

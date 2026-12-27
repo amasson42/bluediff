@@ -27,6 +27,8 @@ struct Source<'a> {
     ctx: Ctx<'a>,
 }
 
+pub(crate) const COOKED: &str = "This is a packaged file, which no longer contains its graphs.";
+
 pub fn model(asset: &Asset) -> Result<Model, ReadError> {
     let pkg = &asset.package;
     let options = Options::default();
@@ -40,7 +42,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         });
     };
     if pkg.uses_unversioned_properties() || pkg.is_filter_editor_only() {
-        return Err(ReadError::new("cooked", "This is a packaged file, which no longer contains its graphs."));
+        return Err(ReadError::new("cooked", COOKED));
     }
 
     let mut warnings = vec![];

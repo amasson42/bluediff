@@ -133,6 +133,7 @@ One adapter covers both, from Gitea 1.19.
 | --- | --- | --- |
 | Commit | The commit and its parent are in the page | `/{owner}/{repo}/media/commit/{commit}/{path}` |
 | Pull request | `{pull request}.diff` lists the files. It compares the merge base with the head, so it only contains the pull request's own changes | `/{owner}/{repo}/media/blob/{id}` |
+| The first commits of a pull request, up to one | The new version is at the commit in the address. The old one is where the pull request starts, as explained below | Both of the above |
 | One commit, or a range of commits, of a pull request | The commits are in the address | As for a commit |
 
 The download address of a pull request needs the full ID of each version, and there are two ways to get it:
@@ -140,7 +141,7 @@ The download address of a pull request needs the full ID of each version, and th
 - **File in LFS:** the diff contains the whole pointer file, but only a short ID. The script computes the full ID from the pointer, and checks it against the short one.
 - **File in git:** `{pull request}.diff?binary=true` has the full IDs. It also has the full content of these files, so it can be large. The script reads it only if it needs it, once per page.
 
-One view is not handled: `/files/{commit}` in a pull request. The commit it compares with is not in the address, and Gitea and Forgejo give the address different meanings.
+**First commits of a pull request.** `/files/{commit}` compares with the merge base, which the page does not name. The diff of the whole pull request starts there too, so the script takes the old version from it. A file that is not in that diff is the same at both ends of the pull request, so the script takes it from the last commit. This view exists in Forgejo and in Gitea 1.21 to 1.23.
 
 **LFS.**
 

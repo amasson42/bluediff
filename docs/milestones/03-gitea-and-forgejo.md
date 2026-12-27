@@ -15,7 +15,7 @@ The forge's API ignores the browser's login, so the script uses the normal web a
 
 - [x] Commit page: take the parent commit from the page, then download `/media/commit/{commit}/{path}` for each side
 - [x] Pull request: find the exact ID of both versions through `{pull request}.diff`, then download `/media/blob/{id}`
-- [x] Pull request limited to one commit or a range of commits
+- [x] Pull request limited to one commit, to its first commits, or to a range of commits
 - [x] Added, deleted and renamed files
 - [x] LFS file missing from the repository: the forge returns the small pointer file without an error. Detect it, and try the fork the pull request comes from
 - [x] Clear message when a version cannot be downloaded

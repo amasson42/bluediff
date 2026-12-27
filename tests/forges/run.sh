@@ -5,8 +5,8 @@
 #   tests/forges/run.sh gitea/gitea:28.5.0 s3           LFS on S3
 #   tests/forges/run.sh gitea/gitea:28.5.0 s3-direct    LFS on S3 with SERVE_DIRECT, and a bucket that allows the forge
 #   tests/forges/run.sh gitea/gitea:28.5.0 s3-refused   the same, with a bucket that does not
-#   tests/forges/run.sh gitea/gitea:28.5.0 subpath      forge under /git/
-#   tests/forges/run.sh gitlab/gitlab-ce:19.7.0-ce.0    GitLab: needs 4 GB of memory and about 8 minutes. Not with subpath
+#   tests/forges/run.sh gitea/gitea:28.5.0 subpath      forge under /git/, or /gitlab/ for GitLab
+#   tests/forges/run.sh gitlab/gitlab-ce:19.7.0-ce.0    GitLab: needs 4 GB of memory and about 8 minutes
 #
 # Other arguments go to Playwright. Build Bluediff first.
 #   EXTENSION=1       with the browser extension in place of the files in the forge, in Chromium. The only way for GitLab before 17.1
@@ -35,7 +35,11 @@ case "$variant" in
   s3) files+=(-f docker-compose.s3.yml) ;;
   s3-direct) files+=(-f docker-compose.s3.yml); export S3_DIRECT=true S3_ALLOW="http://forge"; [ -n "${FORGE_KIND:-}" ] || S3_ALLOW="$S3_ALLOW:3000" ;;
   s3-refused) files+=(-f docker-compose.s3.yml); export S3_DIRECT=true ;;
-  subpath) files+=(-f docker-compose.subpath.yml); start+=(proxy); export FORGE_URL=http://proxy/git/ ;;
+  subpath) if [ "${FORGE_KIND:-}" = gitlab ]; then
+      files+=(-f docker-compose.gitlab-subpath.yml); export FORGE_URL=http://forge/gitlab/
+    else
+      files+=(-f docker-compose.subpath.yml); start+=(proxy); export FORGE_URL=http://proxy/git/
+    fi ;;
 esac
 compose() { docker compose --progress quiet -p "bluediff-forge-$FORGE_NAME" "${files[@]}" "$@"; }
 
@@ -52,7 +56,10 @@ if [ "${FORGE_KIND:-}" = gitlab ]; then
   cp -r ../../dist/forge/. "$stage/bluediff/"
   cp ../../install/gitlab.rb "$stage/gitlab.rb"
   target=/etc/gitlab/
-  if [ -n "$variant" ]; then
+  if [ "$variant" = subpath ]; then
+    sed -i 's|/-/bluediff/|/gitlab/-/bluediff/|' "$stage/gitlab.rb"
+    echo "external_url 'http://forge/gitlab'" >> "$stage/gitlab.rb"
+  elif [ -n "$variant" ]; then
     [ "$variant" = s3 ] && proxy=true || proxy=false
     cat >> "$stage/gitlab.rb" <<RUBY
 gitlab_rails['lfs_object_store_enabled'] = true

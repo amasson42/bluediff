@@ -21,7 +21,7 @@ The design is in [DESIGN.md](../DESIGN.md).
 | Gitea 1.19 or newer, and Forgejo | One script for both. The page markers and download addresses it needs are the same from Gitea 1.19 to 28.5 and in Forgejo | |
 | Any other self-hosted git | GitLab is done. For others, a small adapter per forge, with a [guide](../ADAPTERS.md). A browser extension covers forges that cannot load a custom script | Each forge needs its own adapter |
 | LFS on S3 or on local disk | The script downloads through the forge, which reads the file from wherever it is stored | On Forgejo with `SERVE_DIRECT = true`, and on GitLab without `proxy_download`, the S3 bucket must allow requests from the forge's address. The extension does not need this |
-| Any UE 5 version | The chosen parser read public Blueprints from every version from 5.0 to 5.9 | For 5.1 and 5.4, only empty ones were found |
+| Any UE 5 version | The chosen parser read public Blueprints from every version from 5.0 to 5.9 | The Blueprints of your project may use nodes from plugins that no test file has. They still appear, with less detail |
 | Your Blueprints stay private | Tests use public Blueprints. The page from milestone 2 lets you try your own files without uploading them | |
 
 ## Tools to reuse
@@ -35,13 +35,13 @@ Not chosen: ueblueprint for the drawing, because it is an editor with no read-on
 
 ## Checked and not checked
 
-Checked by running it: the parser, on 74 public Blueprints and on damaged files, and as WebAssembly in Chromium, Firefox and WebKit, on a page with the same script policy as Gitea 28.
+Checked by running it: the parser, on 261 public Blueprints and on damaged files, and as WebAssembly in Chromium, Firefox and WebKit, on a page with the same script policy as Gitea 28.
 
-Checked on real servers, in private repositories: the last release of each Gitea series from 1.19 to 28.5, and Forgejo 1.21, 7, 10, 11, 13, 15, 16 and 17, in Chromium. Gitea 1.19 and 28.5 and Forgejo 17 also in Firefox and WebKit. LFS on S3, on S3 with `SERVE_DIRECT`, and a forge under a sub-path, on the newest versions only.
+Checked on real servers, in private repositories: the last release of each Gitea series from 1.19 to 28.5, and Forgejo 1.21, 7, 10, 11, 13, 15, 16 and 17, in Chromium, Firefox and WebKit. LFS on S3, on S3 with `SERVE_DIRECT`, and a forge under a sub-path, on the newest versions only.
 
-Also on real servers: GitLab 16.11 (extension only), 17.1, 18.11 and 19.7, with files in git, in LFS on disk, and on 19.7 in LFS on S3. All in Chromium, and 18.11 also in Firefox and WebKit. The extension in Chromium on these and on Gitea and Forgejo, with a shorter test in Firefox.
+Also on real servers: GitLab 16.11 (extension only), 17.1, 18.11 and 19.7, with files in git, in LFS on disk, and on 19.7 in LFS on S3 and under a sub-path. All in Chromium, and 18.11 also in Firefox and WebKit. The extension in Chromium on these and on Gitea and Forgejo, with a shorter test in Firefox.
 
-**Not run yet:** the browser's own permission window, which a test cannot click; Safari itself; a comparison of the drawn graphs with the Unreal editor, and larger Blueprints saved by 5.1 and 5.4, since no public one was found.
+**Not run yet:** the browser's own permission window, which a test cannot click, Safari itself, and a comparison of the drawn graphs with the Unreal editor.
 
 ## The earlier plan
 

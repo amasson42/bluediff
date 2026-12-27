@@ -103,7 +103,7 @@ gitlab_rails['content_security_policy'] = {
 
 This is less strict than GitLab's own list, which only accepts scripts that GitLab marks itself. If you want to keep that list, use the extension.
 
-**If GitLab is under a sub-path**, such as `https://example.com/gitlab/`, add it in front of `/-/bluediff/` in both lines. This has not been tested.
+**If GitLab is under a sub-path**, such as `https://example.com/gitlab/`, add it in front of `/-/bluediff/` in both lines.
 
 **To update**, replace the files, change the `?v=` number, and repeat step 3. **To remove**, delete the two lines and the folder, and repeat step 3.
 
@@ -157,6 +157,5 @@ Delete the Bluediff line from `footer.tmpl`, delete the `bluediff` folder, and r
 
 ## Limits
 
-- One view of Forgejo and Gitea has no button: an address that ends with `/files/{commit}`, which Forgejo opens when you select the first commits of a pull request. Single commits and other ranges work.
 - Files over 64 MB are not read.
 - Browsers: Chrome or Edge 123, Firefox 121, Safari 17.5, or later. The tests use WebKit, the engine of Safari, and not Safari itself.

@@ -122,6 +122,29 @@ for (const r of [game, lfs]) {
       await expect((await openGraph(page, 'Content/Old/BP_Deleted.uasset')).locator('.node')).not.toHaveCount(0);
       await expect((await openGraph(page, r.special)).locator('.node')).toHaveCount(83);
     });
+    test('the first commits only', async ({ page }) => {
+      const shown = await page.goto(`${r.repo}/pulls/${r.pull}/files/${r.commits.renamed}`);
+      test.skip(shown!.status() === 404, 'This version of the forge does not have this page.');
+      await expect((await openGraph(page, 'Content/WBP_Notification.uasset')).locator('.node.added')).toHaveCount(3);
+      await expect((await openGraph(page, r.special)).locator('.node')).toHaveCount(83);
+      await expect((await openGraph(page, 'Content/Old/BP_Deleted.uasset')).locator('.pane')).toHaveCount(1);
+      const renamed = await file(page, 'Content/BP_After.uasset').evaluate((e) => (e as HTMLElement).dataset.oldFilename !== (e as HTMLElement).dataset.newFilename);
+      await expect((await openGraph(page, 'Content/BP_After.uasset')).locator('.pane')).toHaveCount(renamed ? 2 : 1);
+
+      // These changes are not in the pull request as a whole, and it starts at a newer commit than the one it was made from.
+      await page.goto(`${r.repo}/pulls/${r.undone.pull}/files/${r.undone.first}`);
+      const changed = await openGraph(page, 'Content/WBP_Notification.uasset');
+      await expect(changed.locator('.pane')).toHaveCount(2);
+      await expect(changed.locator('.node.added')).toHaveCount(3);
+      const added = await openGraph(page, 'Content/BP_Short.uasset');
+      await expect(added.locator('.pane')).toHaveCount(1);
+      await expect(added.locator('.node')).toHaveCount(83);
+      // Main changed this one before it was merged: the forge shows that change backwards.
+      const main = await openGraph(page, 'Content/WBP_HomeScreen.uasset');
+      await expect(main.locator('.pane')).toHaveCount(2);
+      await expect(main.locator('.node.removed, .node.changed')).not.toHaveCount(0);
+    });
+
   });
 }
 

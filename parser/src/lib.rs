@@ -28,6 +28,9 @@ pub fn read(data: Vec<u8>) -> Result<Model, ReadError> {
     if data.starts_with(b"version https://git-lfs.github.com/spec/") {
         return Err(ReadError::new("lfs_pointer", "This is a Git LFS pointer, not the file itself."));
     }
+    if is_unversioned(&data) {
+        return Err(ReadError::new("cooked", convert::COOKED));
+    }
     let too_new = is_too_new(&data);
     let asset = Asset::from_bytes(data).map_err(|e| match e {
         ParseError::InvalidTag => ReadError::new("not_an_asset", "This is not an Unreal Engine asset."),
@@ -41,8 +44,16 @@ pub fn read(data: Vec<u8>) -> Result<Model, ReadError> {
 /// Looks at the UE5 file version, which has the same place in every UE5 file. Newer files often still read well,
 /// so this only explains a failure.
 fn is_too_new(data: &[u8]) -> bool {
-    let int = |at: usize| data.get(at..at + 4).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]));
-    int(4).is_some_and(|legacy| legacy <= -8) && int(16).is_some_and(|ue5| ue5 > rust_uasset::versions::ue5::LATEST)
+    int(data, 4).is_some_and(|legacy| legacy <= -8) && int(data, 16).is_some_and(|ue5| ue5 > rust_uasset::versions::ue5::LATEST)
+}
+
+/// Packaged files usually have no version at all, so they cannot be read far enough to see that they are packaged.
+fn is_unversioned(data: &[u8]) -> bool {
+    data.starts_with(&[0xC1, 0x83, 0x2A, 0x9E]) && int(data, 4).is_some_and(|legacy| (-9..=-7).contains(&legacy)) && int(data, 12) == Some(0) && (int(data, 4) == Some(-7) || int(data, 16) == Some(0))
+}
+
+fn int(data: &[u8], at: usize) -> Option<i32> {
+    data.get(at..at + 4).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
 /// JSON for the page: `{"ok": model}` or `{"error": {"code", "message"}}`.
