@@ -20,7 +20,7 @@ The design is in [DESIGN.md](../DESIGN.md).
 | Graph diff injected in the page | The script adds the viewer to each `.uasset` in the diff | |
 | Gitea 1.19 or newer, and Forgejo | One script for both. The page markers and download addresses it needs are the same from Gitea 1.19 to 28.5 and in Forgejo | |
 | Any other self-hosted git | A small adapter per forge, and a browser extension for forges that cannot load a custom script | Each forge needs its own adapter |
-| LFS on S3 or on local disk | The script downloads through the forge, which reads the file from wherever it is stored | If the forge has `SERVE_DIRECT = true`, the S3 bucket must allow requests from the forge's address |
+| LFS on S3 or on local disk | The script downloads through the forge, which reads the file from wherever it is stored | On Forgejo with `SERVE_DIRECT = true`, the S3 bucket must allow requests from the forge's address |
 | Any UE 5 version | The chosen parser read public Blueprints from every version from 5.0 to 5.9 | For 5.1 and 5.4, only empty ones were found |
 | Your Blueprints stay private | Tests use public Blueprints. The page from milestone 2 lets you try your own files without uploading them | |
 
@@ -35,11 +35,11 @@ Not chosen: ueblueprint for the drawing, because it is an editor with no read-on
 
 ## Checked and not checked
 
-Checked in December 2026 by reading source code: page markers, download addresses and S3 behaviour in Gitea and Forgejo, Gitea 28's script security policy, and what each parser reads.
-
 Checked by running it: the parser, on 74 public Blueprints and on damaged files, and as WebAssembly in Chromium, Firefox and WebKit, on a page with the same script policy as Gitea 28.
 
-**Not run yet:** a comparison of the drawn graphs with the Unreal editor, and anything inside a real Gitea or Forgejo.
+Checked on real servers, in private repositories: the last release of each Gitea series from 1.19 to 28.5, and Forgejo 1.21, 7, 10, 11, 13, 15, 16 and 17, in Chromium. Gitea 1.19 and 28.5 and Forgejo 17 also in Firefox and WebKit. LFS on S3, on S3 with `SERVE_DIRECT`, and a forge under a sub-path, on the newest versions only.
+
+**Not run yet:** a comparison of the drawn graphs with the Unreal editor, and larger Blueprints saved by 5.1 and 5.4, since no public one was found.
 
 ## The earlier plan
 

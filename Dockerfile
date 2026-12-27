@@ -14,6 +14,10 @@ COPY . .
 COPY --from=parser /app/parser/target/wasm32-unknown-unknown/release/bluediff_parser.wasm parser/target/wasm32-unknown-unknown/release/
 RUN npm run build
 
+# The files to copy into a forge: docker build --target forge --output dist/forge .
+FROM scratch AS forge
+COPY --from=page /app/dist/forge /
+
 # Runs without root, on port 8080.
 FROM nginxinc/nginx-unprivileged:stable-alpine
 COPY --from=page /app/dist /usr/share/nginx/html

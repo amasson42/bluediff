@@ -1,0 +1,161 @@
+// Fills a forge with private test repositories, with real `git push`es, and writes what the tests need to know.
+// `game` keeps its Blueprints in git, `lfs` in LFS. Both have the same history:
+//
+//   main    root ── moves on (HomeScreen changes: the pull request must not show it)
+//             └── change: one commit per kind of change, then a pull request to main
+//
+// `lfs` also has a pull request from Bob's fork, whose files are only in the fork.
+
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+const { FORGE_API: url = process.env.FORGE_URL, FORGE_NAME: name } = process.env;
+const asset = (f) => readFileSync(`parser/tests/assets/${f}.uasset`);
+const password = 'only-for-tests-1';
+const login = (user) => `Basic ${btoa(`${user}:${password}`)}`;
+
+async function api(method, path, body, user = 'alice') {
+  const response = await fetch(`${url}api/v1/${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', Authorization: login(user) },
+    body: body && JSON.stringify(body),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${text.slice(0, 300)}`);
+  return text ? JSON.parse(text) : undefined;
+}
+
+/** The forge registers a pushed branch a moment after the push: before that, it refuses the pull request. */
+async function openPull(repo, title, head, source = repo) {
+  const branch = head.replace(/.*:/, '');
+  for (let i = 0; ; i++) {
+    try {
+      await api('GET', `repos/${source}/branches/${branch}`);
+      return await api('POST', `repos/${repo}/pulls`, { title, head, base: 'main' }, source.split('/')[0]);
+    } catch (e) {
+      if (i === 40) throw e;
+      await new Promise((done) => setTimeout(done, 500));
+    }
+  }
+}
+
+/** Sends a file to LFS like the git-lfs client, and returns the pointer to commit. */
+async function upload(repo, user, content) {
+  const oid = createHash('sha256').update(content).digest('hex');
+  const type = 'application/vnd.git-lfs+json';
+  const batch = await fetch(`${url}${repo}.git/info/lfs/objects/batch`, {
+    method: 'POST',
+    headers: { Accept: type, 'Content-Type': type, Authorization: login(user) },
+    body: JSON.stringify({ operation: 'upload', transfers: ['basic'], objects: [{ oid, size: content.length }] }),
+  });
+  if (!batch.ok) throw new Error(`LFS: ${batch.status} ${await batch.text()}`);
+  const { actions, error } = (await batch.json()).objects[0];
+  if (error) throw new Error(`LFS: ${JSON.stringify(error)}`);
+  if (actions?.upload) {
+    // `fetch` sets this one itself.
+    const headers = Object.fromEntries(Object.entries(actions.upload.header ?? {}).filter(([name]) => name.toLowerCase() !== 'transfer-encoding'));
+    const sent = await fetch(actions.upload.href.replace(/^https?:\/\/[^/]+\/(git\/)?/, url), { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/octet-stream' }, body: content });
+    if (!sent.ok) throw new Error(`LFS upload: ${sent.status} ${await sent.text()}`);
+  }
+  return Buffer.from(`version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize ${content.length}\n`);
+}
+
+function clone(repo, user) {
+  const folder = mkdtempSync(join(tmpdir(), 'seed-'));
+  const git = (...args) => execFileSync('git', ['-C', folder, '-c', `http.extraHeader=Authorization: ${login(user)}`, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  execFileSync('git', ['init', '-q', '-b', 'main', folder]);
+  git('config', 'user.name', user);
+  git('config', 'user.email', `${user}@example.com`);
+  git('remote', 'add', 'origin', `${url}${repo}.git`);
+  const commit = (message) => {
+    git('add', '-A');
+    git('commit', '-q', '-m', message);
+    return git('rev-parse', 'HEAD');
+  };
+  const write = (path, content) => {
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    writeFileSync(join(folder, path), content);
+  };
+  return { folder, git, commit, write };
+}
+
+async function fill(repo, lfs) {
+  await api('POST', 'user/repos', { name: repo.split('/')[1], private: true, default_branch: 'main' });
+  const { folder, git, commit, write } = clone(repo, 'alice');
+  const put = async (path, name) => write(path, lfs ? await upload(repo, 'alice', asset(name)) : asset(name));
+  const special = 'Content/Ünï #1 & 100%/BP "Enemy"+.uasset';
+
+  write('README.md', '# Test\n');
+  if (lfs) write('.gitattributes', '*.uasset filter=lfs diff=lfs merge=lfs -text\n');
+  await put('Content/WBP_Notification.uasset', '5.6_WBP_Notification_v1');
+  await put('Content/WBP_HomeScreen.uasset', '5.8_WBP_HomeScreen_v1');
+  await put('Content/Old/BP_Deleted.uasset', '5.3_Helm_BP');
+  await put('Content/BP_Before.uasset', '5.8_WBP_HomeScreen_v2');
+  await put('Content/BP_Moved.uasset', '5.7_WBP_FriendEntry');
+  const root = commit('First');
+
+  await put('Content/WBP_HomeScreen.uasset', '5.8_WBP_HomeScreen_v3');
+  const moved = commit('Main moves on');
+  git('push', '-q', 'origin', 'main');
+
+  git('checkout', '-q', '-b', 'change', root);
+  const commits = {};
+  await put('Content/WBP_Notification.uasset', '5.6_WBP_Notification');
+  commits.changed = commit(`Change the notification\n\nAfter ${root}`);
+  await put(special, '5.2_BP_Enemy');
+  commits.added = commit('Add an enemy');
+  rmSync(join(folder, 'Content/Old/BP_Deleted.uasset'));
+  commits.deleted = commit('Delete a Blueprint');
+  rmSync(join(folder, 'Content/BP_Before.uasset'));
+  await put('Content/BP_After.uasset', '5.8_WBP_HomeScreen_v3');
+  commits.renamed = commit('Rename and change a Blueprint');
+  mkdirSync(join(folder, 'Content/New'));
+  renameSync(join(folder, 'Content/BP_Moved.uasset'), join(folder, 'Content/New/BP_Moved.uasset'));
+  commits.moved = commit('Only move a Blueprint');
+  await put('Content/SM_Rock.uasset', '5.7_Actor');
+  commits.mesh = commit('Add an asset that is not a Blueprint');
+  write('README.md', '# Changed\n');
+  const head = (commits.text = commit('Change the text'));
+  git('push', '-q', 'origin', 'change');
+  const pull = await openPull(repo, 'Change Blueprints', 'change');
+
+  // More files than the forge shows at once: the page loads the last one later.
+  git('checkout', '-q', '-b', 'large', 'main');
+  for (let i = 0; i < 120; i++) write(`A/file ${String(i).padStart(3, '0')}.txt`, `${i}\n`);
+  await put('Content/WBP_Notification.uasset', '5.6_WBP_Notification');
+  commits.large = commit('Many files');
+  git('checkout', '-q', 'main');
+  git('merge', '-q', '--no-ff', '-m', 'Merge', 'change', '-X', 'theirs');
+  git('checkout', '-q', '-b', 'merged');
+  commits.merge = git('rev-parse', 'HEAD');
+  git('push', '-q', 'origin', 'large', 'merged');
+  const largePull = await openPull(repo, 'Many files', 'large');
+  return { repo, root, moved, head, commits, pull: pull.number, largePull: largePull.number, special };
+}
+
+const seeded = { password, game: await fill('alice/game', false), lfs: await fill('alice/lfs', true) };
+
+await api('PUT', 'repos/alice/lfs/collaborators/bob', { permission: 'read' });
+await api('POST', 'repos/alice/lfs/forks', {}, 'bob');
+await api('PUT', 'repos/bob/lfs/collaborators/alice', { permission: 'read' }, 'bob');
+const fork = clone('bob/lfs', 'bob');
+for (let i = 0; ; i++) {
+  try {
+    fork.git('pull', '-q', 'origin', 'main');
+    break;
+  } catch (e) {
+    if (i > 10) throw e;
+    await new Promise((done) => setTimeout(done, 1000));
+  }
+}
+fork.write('Content/WBP_HomeScreen.uasset', await upload('bob/lfs', 'bob', asset('5.8_WBP_HomeScreen')));
+fork.commit('Change it in a fork');
+fork.git('push', '-q', 'origin', 'main');
+seeded.fork = { repo: 'alice/lfs', pull: (await openPull('alice/lfs', 'From a fork', 'bob:main', 'bob/lfs')).number };
+
+mkdirSync('test-results/forges', { recursive: true });
+writeFileSync(`test-results/forges/${name}.json`, JSON.stringify(seeded, null, 2));
+console.log(`${name}: ready`);

@@ -25,7 +25,7 @@ Git shows a changed `.uasset` as "binary file changed", so Blueprint changes can
 
 **How to use this spec**
 
-Treat every decision as settled unless it is listed under [Open questions](#open-questions). Build in the order of the milestones. The forge behaviour described here was checked in the source code of Gitea and Forgejo in December 2026, but nothing has been run inside a real forge yet.
+Treat every decision as settled unless it is listed under [Open questions](#open-questions). Build in the order of the milestones. The forge behaviour described here was checked on real Gitea and Forgejo servers in December 2026.
 
 ## How it works
 
@@ -130,26 +130,34 @@ One adapter covers both, from Gitea 1.19.
 | Page | How to find the versions | Download address |
 | --- | --- | --- |
 | Commit | The commit and its parent are in the page | `/{owner}/{repo}/media/commit/{commit}/{path}` |
-| Pull request | `{pull request}.diff?binary=true` gives the exact ID of both versions of each file. It compares the merge base with the head, so it only contains the pull request's own changes | `/{owner}/{repo}/media/blob/{id}` |
+| Pull request | `{pull request}.diff` lists the files. It compares the merge base with the head, so it only contains the pull request's own changes | `/{owner}/{repo}/media/blob/{id}` |
+| One commit, or a range of commits, of a pull request | The commits are in the address | As for a commit |
 
-The `.diff` file contains the full content of binary files stored outside LFS, so it can be large. The script reads it once per page and keeps only the IDs.
+The download address of a pull request needs the full ID of each version, and there are two ways to get it:
+
+- **File in LFS:** the diff contains the whole pointer file, but only a short ID. The script computes the full ID from the pointer, and checks it against the short one.
+- **File in git:** `{pull request}.diff?binary=true` has the full IDs. It also has the full content of these files, so it can be large. The script reads it only if it needs it, once per page.
+
+One view is not handled: `/files/{commit}` in a pull request. The commit it compares with is not in the address, and Gitea and Forgejo give the address different meanings.
 
 **LFS.**
 
 - The `media` addresses return the real file, wherever the forge stores it.
-- With `SERVE_DIRECT = true`, which is not the default, the forge redirects the browser to S3. The bucket must then allow requests from the forge's address. If it does not, the viewer shows a message that explains the setting.
+- With `SERVE_DIRECT = true`, which is not the default, the forge redirects the browser to S3. The bucket can refuse the browser. In Gitea, the script then downloads the file from its LFS address, `{repo}.git/info/lfs/objects/{oid}`, which accepts the browser's login and does not redirect. Forgejo answers there with a password window, so the script does not try: the bucket must allow the forge's address, and a message explains it.
 - When a repository does not have an LFS file, the forge returns the small pointer file without an error. The script detects this. For a pull request from a fork, it then tries the fork.
 
 **Installing.** The admin copies the files into the forge's custom folder and adds one line to `templates/custom/footer.tmpl`:
 
 ```html
-<script src="{{AppSubUrl}}/assets/bluediff/bluediff.js" defer></script>
+<script type="module" src="{{AppSubUrl}}/assets/bluediff/bluediff.js?v=0.1.0"></script>
 ```
+
+The steps are in the [install guide](INSTALL.md).
 
 | Forge version | Folder for the files, inside the custom folder |
 | --- | --- |
 | Gitea 1.19 and 1.20 | `public/bluediff/` |
-| Gitea 1.21 and later, and current Forgejo | `public/assets/bluediff/` |
+| Gitea 1.21 and later, Forgejo 1.21 and later | `public/assets/bluediff/` |
 
 ### Other forges
 
@@ -170,7 +178,7 @@ The `.diff` file contains the full content of binary files stored outside LFS, s
 - **Parser:** public Blueprints from every version from 5.0 to 5.9. [uasset-reader-js](https://github.com/blueprintue/uasset-reader-js) (MIT) has one per version, but most are nearly empty. Larger ones come from open-source projects or an empty Unreal project. No private Blueprint is needed.
 - **Reference:** for some of them, the text that Unreal copies with Ctrl+C, which lists the same nodes and pins.
 - **Diff:** pairs of files with known changes.
-- **Forges:** browser tests on Gitea 1.19, the last release of each later series and the newest one, and on the oldest supported, long-term and newest Forgejo.
+- **Forges:** browser tests on real servers in Docker, filled with real `git push`es: Gitea 1.19, the last release of each later series and the newest one, and on the oldest supported, long-term and newest Forgejo.
 - **Storage:** files in git, in LFS on disk, in LFS on S3, and on S3 with `SERVE_DIRECT`.
 - **Browsers:** Chrome, Firefox and Safari.
 
