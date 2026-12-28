@@ -37,6 +37,11 @@ image() {
   id="$(docker build -q --build-arg VERSION .)"
   container="$(docker run -d --read-only --tmpfs /tmp "$id")"
   trap "docker rm -f $container >/dev/null" EXIT
+  # The server needs a moment to start.
+  for _ in $(seq 50); do
+    docker exec "$container" wget -q -T 5 -O /dev/null http://127.0.0.1:8080/ 2>/dev/null && break
+    sleep 0.2
+  done
   for file in index.html forge/bluediff.js install/footer.tmpl install/gitlab.rb bluediff-extension.zip; do
     docker exec "$container" wget -q -T 5 -O - "http://127.0.0.1:8080/$file" | cmp - "dist/$file"
     echo "Served: $file"
