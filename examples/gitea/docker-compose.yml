@@ -1,0 +1,44 @@
+# Gitea with Bluediff already in its pages. See README.md in this folder.
+#
+#   docker compose up -d       then open http://localhost:3000
+#   docker compose down        stops it and keeps the data. With -v, also deletes the data
+services:
+  # Only copies the files that Gitea serves, then stops.
+  bluediff:
+    image: ${BLUEDIFF_IMAGE:-ghcr.io/amasson42/bluediff:main}
+    user: root
+    network_mode: none
+    entrypoint: ["sh", "-c", "rm -rf /files/* && cp -r /usr/share/nginx/html/forge/. /files/"]
+    volumes:
+      - bluediff:/files
+
+  gitea:
+    image: gitea/gitea:28.5.0
+    depends_on:
+      bluediff:
+        condition: service_completed_successfully
+    environment:
+      # Skips the install page. The first account that registers is the administrator.
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__server__ROOT_URL: http://localhost:${GITEA_PORT:-3000}/
+      GITEA__server__LFS_START_SERVER: "true"
+      GITEA__server__DISABLE_SSH: "true"
+    # Only this machine can open it.
+    ports:
+      - "127.0.0.1:${GITEA_PORT:-3000}:3000"
+    volumes:
+      - gitea:/data
+      # The two parts of the install guide: the files, and the line that loads them.
+      - bluediff:/data/gitea/public/assets/bluediff:ro
+      - ../../install/footer.tmpl:/data/gitea/templates/custom/footer.tmpl:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:3000/api/healthz -o /dev/null"]
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  gitea:
+  bluediff:

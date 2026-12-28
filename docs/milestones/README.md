@@ -12,6 +12,10 @@ The design is in [DESIGN.md](../DESIGN.md).
 | 2 | [Graph diff viewer](02-graph-diff-viewer.md) | A page where you drop two files and see the graph diff |
 | 3 | [Gitea and Forgejo](03-gitea-and-forgejo.md) | The same viewer inside pull request and commit pages |
 | 4 | [Other forges](04-other-forges.md) | A browser extension, and GitLab support |
+| 5 | [Tests and ready-made downloads](05-tests-and-downloads.md) | The Docker image, and the forge files and extension to download, published only when the tests pass |
+| 6 | [Compare pages and values on nodes](06-compare-pages-and-node-values.md) | Graphs between two branches, and nodes that show values like the editor |
+| 7 | [More kinds of assets](07-more-kinds-of-assets.md) | UI widgets, animation graphs, materials and data tables |
+| 8 | [Merge conflicts](08-merge-conflicts.md) | A three-way view of a Blueprint changed on both sides |
 
 ## How the plan meets each requirement
 

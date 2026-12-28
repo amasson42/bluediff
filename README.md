@@ -6,9 +6,10 @@ Shows Unreal Engine Blueprint diffs as graphs, inside the commit and pull reques
 
 ## Install in a forge
 
-Two ways:
+Three ways:
 
 - **On the server**, for all users: follow the [install guide](docs/INSTALL.md). Copy a folder of files, and add one line to the forge's settings.
+- **To try it first:** the [example](examples/gitea/README.md) starts a Gitea on your machine with Bluediff already in it.
 - **In your browser**, without any change to the server: use the [extension](docs/EXTENSION.md) for Chrome and Firefox.
 
 For a forge that is not in the list, see [how to add one](docs/ADAPTERS.md).
@@ -59,6 +60,7 @@ tests/forges/run.sh gitea/gitea:28.5.0    # in a real forge, needs Docker
 | [src/forge/](src/forge) | Adds the viewer to the forge's pages |
 | [src/extension/](src/extension), [extension/](extension) | The browser extension, its manifest and its build |
 | [install/](install) | The lines to add to the forge's settings |
+| [examples/](examples/gitea) | A Gitea with Bluediff, to start with Docker Compose |
 | [src/page/](src/page) | The standalone page, with the report |
 | [tests/](tests) | Tests of the comparison (`unit`), of the page in three browsers, and in real forges (`forges`) |
 
