@@ -9,23 +9,29 @@ type Page =
   /** `until` is there when the page only shows the first commits of the pull request, up to this one. */
   | { kind: 'pull'; repo: string; number: string; until?: string }
   /** `before` is only known when it is in the address. */
-  | { kind: 'commits'; repo: string; after: string; before?: string };
+  | { kind: 'commits'; repo: string; after: string; before?: string }
+  /** Two branches, tags or commits, maybe of two forks. The page says which commits they are. */
+  | { kind: 'compare'; repo: string };
 
 const SHA = '[0-9a-f]{7,64}';
 
 export function giteaPage(path: string): Page | undefined {
   // An address of GitLab.
   if (path.includes('/-/')) return undefined;
-  let match = new RegExp(`^(.*/[^/]+/[^/]+)/commit/(${SHA})/?$`).exec(path);
-  if (match && !/\/wiki$/.test(match[1]!)) return { kind: 'commits', repo: match[1]!, after: match[2]! };
-  match = /^(.*\/[^/]+\/[^/]+)\/pulls\/(\d+)\/(files|commits)(?:\/([^/]+))?\/?$/.exec(path);
-  if (!match) return undefined;
-  const [, repo, number, view, commits] = match as unknown as [string, string, string, string, string?];
-  if (!commits) return view === 'files' ? { kind: 'pull', repo, number } : undefined;
-  const range = new RegExp(`^(?:(${SHA})\\.\\.)?(${SHA})$`).exec(commits);
-  if (!range) return undefined;
-  if (view === 'files' && !range[1]) return { kind: 'pull', repo, number, until: range[2]! };
-  return { kind: 'commits', repo, before: range[1], after: range[2]! };
+  const pull = /^(.*\/[^/]+\/[^/]+)\/pulls\/(\d+)\/(files|commits)(?:\/([^/]+))?\/?$/.exec(path);
+  if (pull) {
+    const [, repo, number, view, commits] = pull as unknown as [string, string, string, string, string?];
+    if (!commits) return view === 'files' ? { kind: 'pull', repo, number } : undefined;
+    const range = new RegExp(`^(?:(${SHA})\\.\\.)?(${SHA})$`).exec(commits);
+    if (!range) return undefined;
+    if (view === 'files' && !range[1]) return { kind: 'pull', repo, number, until: range[2]! };
+    return { kind: 'commits', repo, before: range[1], after: range[2]! };
+  }
+  // Names of branches can look like any address, but never have two dots.
+  const compare = /^((?:\/[^/]+)*?\/[^/]+\/[^/]+)\/compare\/./.exec(path);
+  const commit = path.includes('..') ? null : new RegExp(`^(.*/[^/]+/[^/]+)/commit/(${SHA})/?$`).exec(path);
+  if (commit) return /\/wiki$/.test(commit[1]!) ? undefined : { kind: 'commits', repo: commit[1]!, after: commit[2]! };
+  return compare ? { kind: 'compare', repo: compare[1]! } : undefined;
 }
 
 export function gitea(): Adapter | undefined {
@@ -34,6 +40,8 @@ export function gitea(): Adapter | undefined {
   const repo = encodePath(page.repo);
 
   const once = remember();
+  const compared = page.kind === 'compare' ? comparedCommits(repo) : undefined;
+  if (page.kind === 'compare' && !compared) return undefined;
 
   const files = () => {
     const out: ChangedFile[] = [];
@@ -53,6 +61,14 @@ export function gitea(): Adapter | undefined {
         before ? atCommit(repo, before, file.oldPath) : undefined,
         atCommit(repo, page.after, file.newPath),
       ]);
+      if (!old && !now) throw notFound();
+      return { before: old, after: now };
+    }
+
+    if (page.kind === 'compare') {
+      const { before, after, head } = compared!;
+      // The old commit is in this repository. The new one can be in a fork, and either may be the only one to have an LFS file.
+      const [old, now] = await Promise.all([atCommit(repo, before, file.oldPath, [head]), atCommit(head, after, file.newPath, [repo])]);
       if (!old && !now) throw notFound();
       return { before: old, after: now };
     }
@@ -121,15 +137,16 @@ async function readDiff(address: string): Promise<DiffEntry[]> {
   return parseDiff(await content.text());
 }
 
-const atCommit = (repo: string, commit: string, path: string) => stored(repo, `commit/${commit}/${encodePath(path)}`);
+const atCommit = (repo: string, commit: string, path: string, others?: string[]) => stored(repo, `commit/${commit}/${encodePath(path)}`, others);
 
-/** A stored file. For a file in LFS, the forge sends the real one, from wherever it keeps it. */
-async function stored(repo: string, place: string): Promise<Blob | undefined> {
+/** A stored file. For a file in LFS, the forge sends the real one, from wherever it keeps it. `others` are forks that may have it too. */
+async function stored(repo: string, place: string, others = headRepositories(repo)): Promise<Blob | undefined> {
   const content = await storedIn(repo, place);
   if (!(await pointerAt(content))) return content;
 
   // The forge answers with the pointer itself when it does not have the file. For a pull request, the fork may have it.
-  for (const fork of headRepositories(repo)) {
+  for (const fork of others) {
+    if (fork === repo) continue;
     const found = await storedIn(fork, place);
     if (found && !(await pointerAt(found))) return found;
   }
@@ -170,6 +187,25 @@ function headRepositories(repo: string): string[] {
     if (match && new URL(link.href).origin === location.origin && match[1] !== repo) out.add(match[1]!);
   }
   return [...out];
+}
+
+/**
+ * The commits of a compare page, as the page itself names them. The first is the common ancestor for `a...b`, and `a` for `a..b`.
+ * Gitea and Forgejo until 11 link to both above the list of commits. Forgejo from 11 has them in the address of its "Download diff file".
+ */
+function comparedCommits(repo: string): { before: string; after: string; head: string } | undefined {
+  const paths = (selector: string) => [...document.querySelectorAll<HTMLAnchorElement>(selector)].map((link) => new URL(link.href).pathname);
+  const [before, after, more] = paths('.ui.top.attached.header a.green.sha.label[href*="/commit/"]').map((path) => new RegExp(`^(.*)/commit/(${SHA})$`).exec(path));
+  // The links go to the repository of the new version, which can be a fork.
+  if (before && after && !more) return before[1] === after[1] ? { before: before[2]!, after: after[2]!, head: after[1]! } : undefined;
+
+  const range = paths('a[download][href$=".diff"]').map((path) => new RegExp(`/compare/(${SHA})\\.\\.\\.?(${SHA})\\.diff$`).exec(path)).find(Boolean);
+  if (!range) return undefined;
+  // Here, the links to the files and commits of the new version say where it is. Without any, it must be this repository.
+  const heads = new Set(paths('[data-new-filename] a[href*="/src/commit/"], .commits-table a[href*="/commit/"], #commits-table a[href*="/commit/"]')
+    .map((path) => new RegExp(`^(.*?/[^/]+/[^/]+)/(?:src/)?commit/${range[2]}`).exec(path)?.[1]).filter((path) => path !== undefined));
+  if (heads.size > 1 || (!heads.size && decodePath(location.pathname).slice(repo.length).includes(':'))) return undefined;
+  return { before: range[1]!, after: range[2]!, head: [...heads][0] ?? repo };
 }
 
 function headCommit(box: HTMLElement, repo: string): string | undefined {

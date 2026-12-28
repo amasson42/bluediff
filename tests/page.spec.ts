@@ -19,10 +19,12 @@ const choose = (page: Page, ...files: string[]) => page.locator('#before').setIn
 const error = (page: Page) => page.locator('.error');
 const item = (page: Page, name: string) => page.locator('.item', { has: page.getByText(name, { exact: true }) });
 
-/** Replaces the real worker by one that gives these models, in the order the files are read. */
-async function fakeModels(page: Page, model: Model) {
+/** Replaces the real worker by one that gives this model, or another one for the second file of `notification`. */
+async function fakeModels(page: Page, model: Model, after = model) {
+  const size = readFileSync(join(assets, notification[1]!)).length;
+  const json = (ok: Model) => JSON.stringify(JSON.stringify({ ok }));
   await page.route('**/worker-*.js', (r) =>
-    r.fulfill({ contentType: 'text/javascript', body: `onmessage = () => postMessage({ json: ${JSON.stringify(JSON.stringify({ ok: model }))} }); postMessage({ ready: true });` }));
+    r.fulfill({ contentType: 'text/javascript', body: `onmessage = (e) => postMessage({ json: e.data.byteLength === ${size} ? ${json(after)} : ${json(model)} }); postMessage({ ready: true });` }));
 }
 
 test('every test Blueprint opens, and all its nodes and links are drawn', async ({ page }) => {
@@ -341,4 +343,65 @@ test('looks like the Unreal editor', async ({ page }) => {
     return Number(from) === y && Number(to) === y;
   }).length, row);
   expect(straight).toBeGreaterThanOrEqual(3);
+});
+
+test('values on nodes look like in the Unreal editor', async ({ page }) => {
+  const color = (r: number, a = 1) => `(R=${r}.000000,G=0.500000,B=0.000000,A=${a}.000000)`;
+  const long = 'THE PROGRAM WAS TERMINATED BY THE USER! ... CLOSSING PORT! AND THEN SOME MORE';
+  const model = (after: boolean) => {
+    const m = load('5.1_BP_SerialCom');
+    const print = m.graphs.flatMap((g) => g.nodes).find((n) => n.title === 'Print String')!;
+    m.graphs = [{ ...m.graphs[0]!, nodes: [print] }];
+    for (const p of print.pins) {
+      p.links = undefined;
+      p.advanced = false;
+      if (p.name === 'InString') p.default = after ? `${long}\nSecond line` : 'Short';
+      if (p.name === 'bPrintToScreen') p.default = String(after);
+      if (p.name === 'bPrintToLog') p.default = 'true';
+      if (p.name === 'TextColor') p.default = color(after ? 1 : 0, after ? 0 : 1);
+      if (p.name === 'Duration') p.default = after ? '2.500000' : '2.000000';
+    }
+    return m;
+  };
+  await fakeModels(page, model(false), model(true));
+  await open(page, ...notification);
+  const pane = (i: number) => page.locator('.pane').nth(i);
+  const texts = (i: number) => pane(i).locator('.value text').allTextContents();
+  await expect(pane(0).locator('.switch')).toHaveCount(2);
+  await expect(pane(0).locator('.switch.on')).toHaveCount(1);
+  await expect(pane(1).locator('.switch.on')).toHaveCount(2);
+  await expect(pane(0).locator('.color')).toHaveAttribute('fill', 'color(srgb-linear 0 0.5 0)');
+  await expect(pane(1).locator('.color')).toHaveCSS('fill', /srgb-linear 1 0.5 0/);
+  const before = await texts(0);
+  expect(before).toContain('Short');
+  expect(before).toContain('2.0');
+  // The whole text, on its own lines. A transparent colour says so.
+  const after = await texts(1);
+  expect(after.join(' ')).toContain(long);
+  expect(after.length).toBeGreaterThan(4);
+  expect(after).toContain('Second line');
+  expect(after).toContain('A 0');
+  await expect(pane(1).locator('.value title').first()).toContainText(long);
+
+  // No value goes out of its node, or over another one.
+  const inside = (i: number) => pane(i).evaluate((p) => {
+    const node = p.querySelector('.node .body')!.getBoundingClientRect();
+    const boxes = [...p.querySelectorAll('.value')].map((v) => [...v.querySelectorAll('text, rect')].map((e) => e.getBoundingClientRect())).map((all) => ({ left: Math.min(...all.map((b) => b.left)), right: Math.max(...all.map((b) => b.right)), top: Math.min(...all.map((b) => b.top)), bottom: Math.max(...all.map((b) => b.bottom)) })).sort((a, b) => a.top - b.top);
+    return boxes.length > 3 && boxes.every((b, i) => b.left > node.left && b.right < node.right && b.bottom < node.bottom && (i === 0 || b.top > boxes[i - 1]!.bottom - 1));
+  });
+  expect(await inside(0)).toBe(true);
+  expect(await inside(1)).toBe(true);
+
+  // One graph: the old value, then the new one.
+  await page.getByRole('button', { name: 'Single graph' }).click();
+  await expect(page.locator('.pane')).toHaveCount(1);
+  await expect(pane(0).locator('.color')).toHaveCount(2);
+  await expect(pane(0).locator('.switch')).toHaveCount(3);
+  const both = await texts(0);
+  expect(both).toEqual(expect.arrayContaining(['Short', '→', 'Second line', '2.0', '2.5']));
+  expect(await inside(0)).toBe(true);
+  // The numbers of the colour are in the details.
+  await page.locator('.node .header').first().dispatchEvent('pointerdown', { button: 0, pointerId: 1 });
+  await page.locator('.node .header').first().dispatchEvent('pointerup', { button: 0, pointerId: 1 });
+  await expect(page.locator('.details')).toContainText(color(1, 0));
 });

@@ -1,6 +1,6 @@
 # Install Bluediff in Gitea, Forgejo or GitLab
 
-Bluediff adds a **Graph** button to each `.uasset` file in commit and pull request pages. It is a folder of static files that your forge serves itself: no server, database or account to add.
+Bluediff adds a **Graph** button to each `.uasset` file in commit, pull request and compare pages. It is a folder of static files that your forge serves itself: no server, database or account to add.
 
 You need access to the forge's files, and one of these:
 

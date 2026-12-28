@@ -2,6 +2,7 @@
 //
 // Two page designs exist. The new one says in each file's box which paths and commits it compares. The old one does not:
 // the paths come from the lists that the page itself uses, and the commits from the API.
+// A compare page only has names of branches. The API gives their commits.
 
 import { DownloadError, type Adapter, type ChangedFile, type Versions } from './adapter';
 import { decodePath, download, encodePath, notFound, remember } from './download';
@@ -10,10 +11,18 @@ import { sha1 } from './sha1';
 interface Refs { base?: string; head: string }
 interface Paths { old_path: string; new_path: string }
 /** What a box of the new design says about itself. */
-interface FileData extends Paths { diff_refs?: { base_sha: string; head_sha: string } }
+interface FileData extends Paths { diff_refs?: { base_sha: string; head_sha: string }; diff_lines_path?: string }
+/** A project, as an address of its pages and one of the API. */
+interface Project { pages: string; api: string }
+interface Compare { from: string; to: string; straight: boolean; fromProject?: string }
 
-/** The commit or merge request in an address, with what the user chose to compare. */
-export function gitlabPage(path: string, query = '') {
+/** The commit, merge request or comparison in an address, with what the user chose to compare. */
+export function gitlabPage(path: string, query = ''): { project: string; commit?: string; request?: string; version?: string | null; start?: string | null; list?: string; compare?: Compare } | undefined {
+  const [, of, from, dots, to] = /^(.*?\/[^/]+)\/-\/compare\/(.+?)(\.\.\.?)(.+)$/.exec(path) ?? [];
+  if (of && from && to) {
+    const options = new URLSearchParams(query);
+    return { project: of, compare: { from: decodePath(from), to: decodePath(to), straight: dots === '..' || options.get('straight') === 'true', fromProject: options.get('from_project_id') || undefined } };
+  }
   const [, root, project, kind, id, view] = /^((.*?\/[^/]+)\/-\/)(commit|merge_requests)\/(\w+)(\/.*)?$/.exec(path) ?? [];
   if (!root || !project || !id) return undefined;
   const chosen = new URLSearchParams(query);
@@ -30,7 +39,9 @@ export function gitlab(): Adapter | undefined {
   if (!here() || !id) return undefined;
   // Some GitLab servers are under a sub-path. This link gives it.
   const search = document.querySelector('link[rel="search"][href*="/search/opensearch"]')?.getAttribute('href') ?? '';
-  const api = `${new URL(search, location.href).pathname.replace(/\/(-\/)?search\/opensearch.*|[^/]*$/, '')}/api/v4/projects/${id}`;
+  const root = new URL(search, location.href).pathname.replace(/\/(-\/)?search\/opensearch.*|[^/]*$/, '');
+  const projects = `${root}/api/v4/projects`;
+  const api = `${projects}/${id}`;
   const once = remember();
   const json = <T>(address: string) => once(address, async (): Promise<T> => {
     const answer = await download(address);
@@ -38,6 +49,7 @@ export function gitlab(): Adapter | undefined {
     return JSON.parse(await answer.text());
   });
 
+  let asked = false;
   const files = () => {
     const out: ChangedFile[] = [];
     const add = (box: HTMLElement, paths: Paths | undefined, actions: string, body: string) => {
@@ -49,6 +61,9 @@ export function gitlab(): Adapter | undefined {
       const { path = decodePath(/\/-\/blob\/[0-9a-f]+\/(.*)\/diff$/.exec(box.dataset.blobDiffPath ?? '')?.[1] ?? '') } = box.dataset;
       add(box, { old_path: path, new_path: path }, '.file-actions', '.diff-content');
     }
+    // A branch can move while the page is open, so its commit is asked now and not at the first click.
+    const compare = here()?.compare;
+    if (compare && out.length && !asked) (asked = true), comparison(compare).catch(() => {});
     return out;
   };
 
@@ -68,11 +83,49 @@ export function gitlab(): Adapter | undefined {
     return { base: page.start ?? version.base_commit_sha, head: version.head_commit_sha };
   };
 
+  const commonAncestor = async (project: string, a: string, b: string) =>
+    (await json<{ id?: string }>(`${project}/repository/merge_base?refs[]=${a}&refs[]=${b}`)).id;
+
+  /** The two commits of a compare page. `from` is where the old one is: in another project when `a..b` goes across a fork. */
+  const comparison = (compare: Compare) => once('comparison', async (): Promise<{ base: string; head: string; from?: Project }> => {
+    const other = compare.fromProject && compare.fromProject !== id ? `${projects}/${compare.fromProject}` : undefined;
+    const commit = async (project: string, name: string) => (await json<{ id: string }>(`${project}/repository/commits/${encodeURIComponent(name)}`)).id;
+    const [from, head] = await Promise.all([commit(other ?? api, compare.from), commit(api, compare.to)]);
+    if (compare.straight) {
+      const pages = other && `${root}/${encodePath((await json<{ path_with_namespace: string }>(other)).path_with_namespace)}`;
+      return { base: from, head, from: other && pages ? { pages, api: other } : undefined };
+    }
+    const base = other ? await forkPoint(compare.fromProject!, other, from, head) : await commonAncestor(api, from, head);
+    if (!base) throw new DownloadError('not_found', 'Bluediff could not find the last commit that these two versions share. Open a merge request to see the graph.');
+    return { base, head };
+  });
+
+  /**
+   * The common ancestor of a commit here and one in another project. The API only compares two commits of one project.
+   * So: take what is new here, and the commits it starts from. Each must be in the other project's history, and one must hold all the others.
+   */
+  const forkPoint = async (otherId: string, other: string, from: string, head: string) => {
+    const { commits } = await json<{ commits: { id: string; parent_ids: string[] }[] }>(`${api}/repository/compare?from=${from}&to=${head}&from_project_id=${otherId}`);
+    const own = new Set(commits.map((c) => c.id));
+    const starts = [...new Set(commits.flatMap((c) => c.parent_ids))].filter((parent) => !own.has(parent));
+    const holds = async (commit: string, all: string[], project: string) =>
+      (await Promise.all(all.map((c) => c === commit || commonAncestor(project, c, commit).then((found) => found === c)))).every(Boolean);
+    // Each start is compared with all the others. A branch that was merged this often is not worth hundreds of requests.
+    if (starts.length > 10 || !(await holds(from, starts, other))) return undefined;
+    for (const start of starts) if (await holds(start, starts, api)) return start;
+    return undefined;
+  };
+
   /** The old design only shows the new path. The box has its fingerprint for ID. */
   const paths = async (file: ChangedFile): Promise<Paths> => {
     const page = here();
     const find = (list: Paths[]) => list.find((f) => sha1(new TextEncoder().encode(f.new_path)) === file.box.id) ?? list.find((f) => f.new_path === file.newPath);
-    if (page?.list) {
+    if (page?.compare) {
+      const { base, head, from } = await comparison(page.compare);
+      const { diffs } = await json<{ diffs: Paths[] }>(`${api}/repository/compare?from=${base}&to=${head}&straight=true${from ? `&from_project_id=${page.compare.fromProject}` : ''}`);
+      const found = find(diffs);
+      if (found) return found;
+    } else if (page?.list) {
       const found = find((await json<{ diff_files: Paths[] }>(page.list)).diff_files);
       if (found) return found;
     } else if (page?.commit) {
@@ -86,11 +139,11 @@ export function gitlab(): Adapter | undefined {
     throw notFound();
   };
 
-  const at = async (commit: string, path: string): Promise<Blob | undefined> => {
-    const found = await download(`${here()!.project}/-/raw/${commit}/${encodePath(path)}`);
+  const at = async (commit: string, path: string, { pages, api: project }: Project = { pages: here()!.project, api }): Promise<Blob | undefined> => {
+    const found = await download(`${pages}/-/raw/${commit}/${encodePath(path)}`);
     if (found) return found;
     // The same answer for a file that does not exist and for one that LFS does not have.
-    if (await download(`${api}/repository/files/${encodeURIComponent(path)}/raw?ref=${commit}`)) {
+    if (await download(`${project}/repository/files/${encodeURIComponent(path)}/raw?ref=${commit}`)) {
       throw new DownloadError('lfs_missing', 'This file is stored in LFS, but GitLab does not have it. Its author has to run "git lfs push --all" to this project.');
     }
     return undefined;
@@ -98,6 +151,17 @@ export function gitlab(): Adapter | undefined {
 
   const versions = async (file: ChangedFile): Promise<Versions> => {
     const data = fileData(file.box);
+    const compare = here()?.compare;
+    if (compare) {
+      const { base, head, from } = await comparison(compare);
+      // The box names the commit it shows: the new one, or the old one for a deleted file.
+      const shown = /\/-\/blob\/([0-9a-f]{40,64})\//.exec(data?.diff_lines_path ?? file.box.dataset.blobDiffPath ?? '')?.[1];
+      if (shown !== head && shown !== base) throw new DownloadError('not_found', 'These branches have changed since the page was opened. Reload the page.');
+      const { old_path, new_path } = data ?? (await paths(file));
+      const [before, after] = await Promise.all([at(base, old_path, from), at(head, new_path)]);
+      if (!before && !after) throw notFound();
+      return { before, after };
+    }
     const [{ base, head }, { old_path, new_path }] = data
       ? [data.diff_refs ? { base: data.diff_refs.base_sha, head: data.diff_refs.head_sha } : await refs(), data]
       : await Promise.all([refs(), paths(file)]);

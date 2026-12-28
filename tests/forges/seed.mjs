@@ -147,7 +147,8 @@ async function fill(repo, lfs) {
   commits.mesh = commit('Add an asset that is not a Blueprint');
   write('README.md', '# Changed\n');
   const head = (commits.text = commit('Change the text'));
-  git('push', '-q', 'origin', 'change');
+  // `compared` has no pull request: with one, Gitea's compare page only shows a link to it.
+  git('push', '-q', 'origin', 'change', 'change:compared');
   const pull = await openPull(repo, 'Change Blueprints', 'change');
 
   // More files than the forge shows at once: the page loads the last one later.
@@ -203,7 +204,13 @@ const fork = clone('bob/lfs', 'bob');
 await eventually(() => fork.git('pull', '-q', 'origin', 'main'));
 fork.write('Content/WBP_HomeScreen.uasset', await upload('bob/lfs', 'bob', asset('5.8_WBP_HomeScreen')));
 fork.commit('Change it in a fork');
-fork.git('push', '-q', 'origin', 'main');
+fork.git('push', '-q', 'origin', 'main', 'main:from-fork');
+// The original moves on after the fork: `ahead` is main with one more commit, which the fork does not have.
+const original = clone('alice/lfs', 'alice');
+original.git('pull', '-q', 'origin', 'main');
+original.write('Content/WBP_Notification.uasset', await upload('alice/lfs', 'alice', asset('5.6_WBP_Notification')));
+original.commit('Move on after the fork');
+original.git('push', '-q', 'origin', 'main:ahead');
 seeded.fork = { repo: 'alice/lfs', pull: await openPull('alice/lfs', 'From a fork', 'main', 'bob/lfs') };
 
 mkdirSync('test-results/forges', { recursive: true });

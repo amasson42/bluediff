@@ -109,6 +109,7 @@ Rules:
 - A list of changes, such as "Default of Duration changed 1.0 → 2.0". A click goes to the node.
 - A list of graphs, with the changed ones first.
 - Looks like the Unreal editor: same positions and row heights, so that wires run the same way, same names for pins, and comment titles in the size the author chose. This was checked with the editor's own picture of a public Blueprint. Colours are not copied where they would hide the colours of the changes: comment boxes are always grey.
+- Values are on the nodes: booleans as switches, colours as squares, text in full on up to 12 lines, under the name of its pin like in the editor. A changed value shows the old and the new one. The details have the value as the file has it. Structs other than colours are only written in the details, or when they changed.
 - Read-only: zoom and pan work; moving, linking, deleting and pasting do not.
 - Unknown node types still appear, with their pins and a title made from their class name.
 - Follows the forge's light or dark theme.
@@ -136,6 +137,7 @@ One adapter covers both, from Gitea 1.19.
 | Pull request | `{pull request}.diff` lists the files. It compares the merge base with the head, so it only contains the pull request's own changes | `/{owner}/{repo}/media/blob/{id}` |
 | The first commits of a pull request, up to one | The new version is at the commit in the address. The old one is where the pull request starts, as explained below | Both of the above |
 | One commit, or a range of commits, of a pull request | The commits are in the address | As for a commit |
+| Two branches, tags or commits (`/compare/`) | The page names both commits, as explained below | As for a commit. The new version can be in a fork |
 
 The download address of a pull request needs the full ID of each version, and there are two ways to get it:
 
@@ -143,6 +145,8 @@ The download address of a pull request needs the full ID of each version, and th
 - **File in git:** `{pull request}.diff?binary=true` has the full IDs. It also has the full content of these files, so it can be large. The script reads it only if it needs it, once per page.
 
 **First commits of a pull request.** `/files/{commit}` compares with the merge base, which the page does not name. The diff of the whole pull request starts there too, so the script takes the old version from it. A file that is not in that diff is the same at both ends of the pull request, so the script takes it from the last commit. This view exists in Forgejo and in Gitea 1.21 to 1.23.
+
+**Compare pages.** The address only has names, and a branch can move, so the script takes the commits from the page. Gitea, and Forgejo before 13, link to both above the list of commits. Forgejo from 11 has both in the address of "Download diff file". For `a...b`, the first one is the common ancestor, which is what the forge compares. If neither is there, there is no button. When a pull request between the two branches exists, Gitea shows a link to it in place of the files.
 
 **LFS.**
 
@@ -172,6 +176,9 @@ One adapter covers two page designs. The newest versions say in each file's box 
 | Commit | The API gives the parent |
 | Merge request | The commits are in the page, or in the API's list of versions. They are the last common commit and the head |
 | One commit, one version or two versions of a merge request | From the address |
+| Two branches, tags or commits (`/-/compare/`) | The API gives the commits of both names and their common ancestor. The script asks when the files appear, then checks that the new commit is the one the page shows |
+
+**Comparing with a fork.** The API only finds the common ancestor of two commits of the same project. For a fork, the script takes the commits that only the new version has, and those they start from. It uses one of these if the original project has them all and it comes after all the others. If not, it shows a message and no graph.
 
 Every file comes from `/{project}/-/raw/{commit}/{path}`, which sends the real file for LFS, also when only the fork has it.
 

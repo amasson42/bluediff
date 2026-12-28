@@ -1,7 +1,7 @@
 // Draws one graph as SVG. Text from the file only goes through `textContent`, never HTML.
 
 import type { GraphDiff, LinkDiff, LinkEnd } from '../diff/diff';
-import { bounds, layoutGraph, LINE, type Box, type NodeBox, type PinBox, type Side } from './layout';
+import { bounds, contentWidth, labelWidth, layoutGraph, LINE, UNDER, VALUE_LINE, VALUE_PAD, type Box, type NodeBox, type PinBox, type Side, type ValueBox } from './layout';
 
 export interface DrawnNode {
   box: NodeBox;
@@ -108,8 +108,8 @@ function drawPin(g: SVGGElement, box: NodeBox, p: PinBox) {
   const out = pin.output;
   const corner = out && y < box.y + box.header;
   if (p.diff.state !== 'same' && !corner) {
-    const half = box.width / 2;
-    g.append(svg('rect', { class: `pin-mark ${p.diff.state}`, x: out ? box.x + half : box.x + 1, y: y - 11, width: half - 1, height: 22, rx: 3 }));
+    const width = Math.min(Math.max(box.width / 2, contentWidth(p) + 28), box.width) - 1;
+    g.append(svg('rect', { class: `pin-mark ${p.diff.state}`, x: out ? box.x + box.width - width - 1 : box.x + 1, y: y - p.height / 2 + 1, width, height: p.height - 2, rx: 3 }));
   }
   const linked = pin.links?.length ? 'linked' : '';
   const classes = `pin ${categoryClass(pin.type.category)} ${linked}`;
@@ -118,10 +118,32 @@ function drawPin(g: SVGGElement, box: NodeBox, p: PinBox) {
   else if (pin.type.container) g.append(svg('rect', { class: classes, x: x - 5, y: y - 5, width: 10, height: 10, rx: 2 }));
   else g.append(svg('circle', { class: classes, cx: x, cy: y, r: 5 }));
 
-  const side = out ? 'out' : 'in';
-  const label = svg('text', { class: `label ${side}`, x: out ? x - 12 : x + 12, y: y + 4 }, p.label);
-  if (p.value) label.append(svg('tspan', { class: 'value', dx: p.label ? 8 : 0 }, p.value), svg('title', {}, p.fullValue));
-  if (p.label || p.value) g.append(label);
+  // From the pin: the name, then the value.
+  const direction = out ? -1 : 1;
+  const under = p.value?.under;
+  if (p.label) g.append(svg('text', { class: `label ${out ? 'out' : 'in'}`, x: x + 12 * direction, y: under ? y - p.height / 2 + UNDER : y + 4 }, p.label));
+  if (p.value) {
+    const start = x + (12 + (p.label && !under ? labelWidth(p) + 8 : 0)) * direction;
+    g.append(drawValue(p.value, out ? start - p.value.width : start, under ? y + p.height / 2 - p.value.height / 2 - 2 : y));
+  }
+}
+
+function drawValue({ parts, full }: ValueBox, left: number, middle: number): SVGGElement {
+  const g = svg('g', { class: 'value' }, svg('title', {}, full));
+  for (const part of parts) {
+    const { width, height } = part;
+    const [x, y] = [left + part.x, middle + part.y];
+    if (part.kind === 'switch') {
+      g.append(svg('rect', { class: `switch ${part.on ? 'on' : ''}`, x, y, width, height, rx: 6 }), svg('circle', { class: 'thumb', cx: part.on ? x + width - 6 : x + 6, cy: y + 6, r: 4 }));
+    } else if (part.kind === 'color') {
+      g.append(svg('rect', { class: 'color', x, y, width: 14, height, rx: 2, fill: part.color }));
+      if (part.text) g.append(svg('text', { x: x + 19, y: y + 11 }, part.text));
+    } else {
+      if (part.lines[0] !== '→') g.append(svg('rect', { class: 'field', x, y: y + 0.5, width, height: height - 1, rx: 3 }));
+      part.lines.forEach((line, i) => g.append(svg('text', { x: x + VALUE_PAD, y: y + 13 + i * VALUE_LINE }, line)));
+    }
+  }
+  return g;
 }
 
 function drawLink(link: LinkDiff, nodes: Map<string, DrawnNode>): DrawnLink | undefined {

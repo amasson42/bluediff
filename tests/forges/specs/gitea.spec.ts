@@ -2,6 +2,8 @@ import type { Page } from '@playwright/test';
 import { expect, extension, openGraphIn, seed, test } from '../browser';
 
 const { game, lfs, fork } = seed;
+const notification = 'Content/WBP_Notification.uasset';
+const homeScreen = 'Content/WBP_HomeScreen.uasset';
 /** SERVE_DIRECT with a bucket that refuses the browser: Gitea has another way to send LFS files, Forgejo only works with the extension. */
 const noLfs = !extension && /forgejo.*s3-refused/.test(process.env.FORGE_NAME!);
 
@@ -146,7 +148,51 @@ for (const r of [game, lfs]) {
     });
 
   });
+
+  test.describe(`a compare page, ${kind}`, () => {
+    test.skip(r === lfs && noLfs);
+    test('from the common ancestor', async ({ page }) => {
+      await page.goto(`${r.repo}/compare/main...compared`);
+      const changed = await openGraph(page, notification);
+      await expect(changed.locator('.pane')).toHaveCount(2);
+      await expect(changed.locator('.node.added')).toHaveCount(3);
+      await expect((await openGraph(page, r.special)).locator('.node')).toHaveCount(83);
+      await expect((await openGraph(page, 'Content/Old/BP_Deleted.uasset')).locator('.pane')).toHaveCount(1);
+      await expect((await openGraph(page, 'Content/New/BP_Moved.uasset')).locator('.note')).toContainText('No difference');
+      // It changed on main only.
+      await expect(file(page, homeScreen)).toHaveCount(0);
+    });
+
+    test('directly, between branches and between commits', async ({ page }) => {
+      for (const range of ['main..compared', `${r.moved}..${r.head}`]) {
+        await page.goto(`${r.repo}/compare/${range}`);
+        // The change on main shows backwards.
+        const main = await openGraph(page, homeScreen);
+        await expect(main.locator('.pane')).toHaveCount(2);
+        await expect(main.locator('.node.removed, .node.changed')).not.toHaveCount(0);
+        await expect((await openGraph(page, notification)).locator('.node.added')).toHaveCount(3);
+      }
+      // The other way around: the same change, removed.
+      await page.goto(`${r.repo}/compare/compared..main`);
+      await expect((await openGraph(page, notification)).locator('.node.removed')).toHaveCount(3);
+      await expect((await openGraph(page, r.special)).locator('.pane')).toHaveCount(1);
+    });
+  });
 }
+
+test('a compare page between a fork and its original, both ways', async ({ page }) => {
+  test.skip(noLfs);
+  // The new file is only in the LFS of the fork.
+  const back = `bob/lfs/compare/from-fork..${fork.repo}:main`;
+  for (const address of [`${fork.repo}/compare/main...bob/lfs:from-fork`, `${fork.repo}/compare/main..bob/lfs:from-fork`, back]) {
+    await page.goto(address);
+    // Gitea from 1.24 shows no file when the new side has no commit of its own.
+    if (address === back && !(await page.locator('[data-new-filename]').count())) continue;
+    const box = await openGraph(page, homeScreen);
+    await expect(box.locator('.pane'), address).toHaveCount(2);
+    await expect(box.locator('.node.changed'), address).not.toHaveCount(0);
+  }
+});
 
 test('a pull request from a fork, whose LFS files are in the fork', async ({ page }) => {
   test.skip(noLfs);

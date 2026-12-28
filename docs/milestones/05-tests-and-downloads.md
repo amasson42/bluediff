@@ -20,7 +20,7 @@ The standard delivery is the Docker image of the Bluediff service. The other fil
 - [x] For each version tag, the workflow builds the forge files and the extension with `docker build --target release --output release .`
 - [x] It publishes them on the GitHub release of that version: one archive for the forge, one zip file for Chrome and Firefox, and their checksums
 - [x] Use these downloads in the install guide and in the extension guide, with the build from source as the other way
-- [ ] Publish the first version with downloads, and check on GitHub what no test covers: the release and its three files
+- [x] Publish the first version with downloads, and check on GitHub what no test covers: the release and its three files. Done with `v0.1.1`
 
 ## Extension
 

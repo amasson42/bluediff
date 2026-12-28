@@ -14,7 +14,14 @@ test('knows which pages have a diff', () => {
   expect(giteaPage(`/me/game/pulls/12/commits/${sha}`)).toEqual({ kind: 'commits', repo: '/me/game', before: undefined, after: sha });
   expect(giteaPage(`/me/game/pulls/12/files/${sha}`)).toEqual({ kind: 'pull', repo: '/me/game', number: '12', until: sha });
   expect(giteaPage(`/me/game/pulls/12/files/${sha}..${other}`)).toEqual({ kind: 'commits', repo: '/me/game', before: sha, after: other });
-  for (const path of ['/', '/me/game', '/me/game/pulls/12', '/me/game/pulls/12/commits', '/me/game/pulls', `/me/game/wiki/commit/${sha}`, `/me/game/src/commit/${sha}/a.uasset`]) {
+  // Branches can have any name, and a repository can be called "compare".
+  for (const range of ['main...change', 'main..change', `${sha}...${other}`, `main...bob/game:x/compare/commit/${sha}`, 'feature/x']) {
+    expect(giteaPage(`/me/game/compare/${range}`), range).toEqual({ kind: 'compare', repo: '/me/game' });
+  }
+  expect(giteaPage('/git/me/game/compare/main...change')).toEqual({ kind: 'compare', repo: '/git/me/game' });
+  expect(giteaPage(`/git/me/compare/commit/${sha}`)).toEqual({ kind: 'commits', repo: '/git/me/compare', after: sha });
+  expect(giteaPage(`/git/me/compare/pulls/12/files/${sha}..${other}`)).toMatchObject({ kind: 'commits', repo: '/git/me/compare' });
+  for (const path of ['/', '/me/game', '/me/game/compare', '/me/game/pulls/12', '/me/game/pulls/12/commits', '/me/game/pulls', `/me/game/wiki/commit/${sha}`, `/me/game/src/commit/${sha}/a.uasset`]) {
     expect(giteaPage(path), path).toBeUndefined();
   }
 });
@@ -82,6 +89,11 @@ test('recognizes the pages of GitLab', () => {
   expect(gitlabPage(`/studio/games/shooter/-/commit/${id}`)).toEqual({ project: '/studio/games/shooter', commit: id, list: undefined });
   expect(gitlabPage('/git/a/b/-/merge_requests/12/diffs', '?diff_id=5&start_sha=abc')).toMatchObject({ project: '/git/a/b', request: '12', version: '5', start: 'abc', list: '/git/a/b/-/merge_requests/12/diffs_metadata.json?diff_id=5&start_sha=abc' });
   expect(gitlabPage('/a/b/-/merge_requests/12/diffs', `?commit_id=${id}`)).toMatchObject({ commit: id });
+  expect(gitlabPage('/a/b/-/compare/main...feature%2Fx')).toEqual({ project: '/a/b', compare: { from: 'main', to: 'feature/x', straight: false, fromProject: undefined } });
+  expect(gitlabPage('/a/b/-/compare/v1.0..v1.1', '?from_project_id=7')).toEqual({ project: '/a/b', compare: { from: 'v1.0', to: 'v1.1', straight: true, fromProject: '7' } });
+  expect(gitlabPage('/a/b/-/compare/v1.0...v1.1', '?straight=true')).toMatchObject({ compare: { from: 'v1.0', to: 'v1.1', straight: true } });
+  // The page where the branches are chosen.
+  expect(gitlabPage('/a/b/-/compare')).toBeUndefined();
   // The other tabs: the changes can open later, without a new page.
   expect(gitlabPage('/a/b/-/merge_requests/12')).toMatchObject({ request: '12' });
   expect(gitlabPage('/a/b/-/issues/12')).toBeUndefined();

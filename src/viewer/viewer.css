@@ -79,7 +79,10 @@ text { fill: var(--text); font: 12px system-ui, sans-serif; }
 .comment .header { fill: color-mix(in srgb, var(--text) 14%, transparent); }
 .comment .title { fill: var(--text); }
 .out { text-anchor: end; }
-.value { font-size: 11px; fill: var(--quiet); }
+.value text { font-size: 11px; }
+.field { fill: color-mix(in srgb, var(--text) 6%, transparent); }
+.switch { fill: color-mix(in srgb, var(--text) 30%, var(--node)); } .switch.on { fill: var(--focus); } .thumb { fill: #fff; }
+.color { stroke: var(--quiet); }
 .more { font-size: 11px; fill: var(--quiet); }
 .selected .body, .selected .dot { stroke: var(--focus); stroke-width: 3; }
 
@@ -100,6 +103,6 @@ text { fill: var(--text); font: 12px system-ui, sans-serif; }
 .node.comment.added > .body, .node.comment.removed > .body { fill: color-mix(in srgb, var(--state) 7%, transparent); }
 .badge { fill: var(--state); } .badge-text { fill: light-dark(#fff, #0d1117); font: 700 14px system-ui, sans-serif; text-anchor: middle; }
 .pin-mark { fill: color-mix(in srgb, var(--state) 28%, transparent); }
-.far text:not(.title, .badge-text), .far .pin, .far .pin-mark { display: none; }
+.far text:not(.title, .badge-text), .far .pin, .far .pin-mark, .far .value { display: none; }
 
 @media (max-width: 800px) { .columns { flex-direction: column; } .side { width: auto; max-height: 38%; border-right: 0; border-bottom: 1px solid var(--line); } .legend { margin-left: 0; } }

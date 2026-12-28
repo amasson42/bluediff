@@ -22,9 +22,24 @@ export interface PinBox {
   x: number;
   y: number;
   label: string;
-  value: string;
-  /** Full text of `value`, before it was cut. */
-  fullValue: string;
+  /** Height of its row. More than one line of text makes it higher. */
+  height: number;
+  value?: ValueBox;
+}
+
+/** What a value looks like: a switch, a coloured square, or text on one or more lines. */
+export type Look = { kind: 'switch'; on: boolean } | { kind: 'color'; color: string; text: string } | { kind: 'text'; lines: string[] };
+export type Placed = Look & { x: number; y: number; width: number; height: number };
+
+/** The value of a pin, next to its name. Places are relative to its left side and to its middle. */
+export interface ValueBox {
+  /** Like in the editor, text that people write is under the name of the pin. */
+  under: boolean;
+  parts: Placed[];
+  width: number;
+  height: number;
+  /** As the file has it, for the tooltip. */
+  full: string;
 }
 
 export interface NodeBox extends Box {
@@ -45,6 +60,13 @@ export interface NodeBox extends Box {
 
 const ROW = 24;
 const PAD = 10;
+/** Values: height of a line of text, room around text, and the width after which text goes on in a new line, like in the editor. */
+export const VALUE_LINE = 14;
+export const VALUE_PAD = 5;
+const VALUE_WIDTH = 340;
+const MOST_LINES = 12;
+/** Height of a pin's name when its value is under it. */
+export const UNDER = 15;
 export const LINE = 1.25;
 export const FONT = { title: '600 13px system-ui, sans-serif', text: '12px system-ui, sans-serif', small: '11px system-ui, sans-serif' };
 
@@ -66,6 +88,31 @@ function measure(text: string, font: string): number {
 export function cut(text: string, max: number): string {
   const line = text.replace(/\s+/g, ' ').trim();
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
+/** The text of a value, with its own line breaks, on as many lines as it needs. Long words are cut in pieces: many values have no space. */
+function wrapValue(text: string): string[] {
+  const lines: string[] = [];
+  const wide = (line: string) => measure(line, FONT.small) > VALUE_WIDTH;
+  for (const line of text.slice(0, 2000).split(/\r?\n/)) {
+    let rest = line.trimEnd();
+    do {
+      if (lines.length === MOST_LINES) {
+        lines[MOST_LINES - 1] = `${lines[MOST_LINES - 1]!.slice(0, -1)}…`;
+        return lines;
+      }
+      let [fits, not] = wide(rest) ? [1, rest.length] : [rest.length, rest.length + 1];
+      while (not - fits > 1) {
+        const middle = (fits + not) >> 1;
+        if (wide(rest.slice(0, middle))) not = middle;
+        else fits = middle;
+      }
+      if (fits < rest.length) fits = rest.lastIndexOf(' ', fits) + 1 || fits;
+      lines.push(rest.slice(0, fits).trimEnd());
+      rest = rest.slice(fits);
+    } while (rest);
+  }
+  return lines;
 }
 
 /** The title of a comment box, on as many lines as it needs. */
@@ -150,7 +197,11 @@ function layoutNode(diff: NodeDiff, node: Node, side: Side): NodeBox {
       hidden++;
       continue;
     }
-    const drawn = { diff: d, pin, x: 0, y: 0, label: '', ...valueOf(d, pin, linked, side) };
+    const value = shape === 'knot' ? undefined : valueOf(d, pin, linked, side);
+    const drawn: PinBox = { diff: d, pin, x: 0, y: 0, label: '', height: Math.max(ROW, (value?.height ?? 0) + 6), value };
+    // Compact nodes do not name their pins.
+    if (value && shape === 'compact') value.under = false;
+    if (value?.under) drawn.height = value.height + UNDER + 6;
     // The editor draws this pin of events in the corner of the title.
     if (shape === 'normal' && pin.output && pin.name === 'OutputDelegate') corner = drawn;
     else visible.push(drawn);
@@ -159,7 +210,7 @@ function layoutNode(diff: NodeDiff, node: Node, side: Side): NodeBox {
   if (shape === 'knot') {
     box.width = 32;
     box.height = 24;
-    for (const p of visible) (p.x = box.x + 16), (p.y = box.y + 12), (p.value = '');
+    for (const p of visible) (p.x = box.x + 16), (p.y = box.y + 12);
     box.pins = visible;
     return box;
   }
@@ -181,7 +232,7 @@ function layoutNode(diff: NodeDiff, node: Node, side: Side): NodeBox {
   if (hidden) box.notes.push(`${hidden} more`);
 
   const widest = (pins: PinBox[]) =>
-    Math.max(0, ...pins.map((p) => 24 + measure(p.label, FONT.text) + (p.value ? measure(p.value, FONT.small) + 18 : 0)));
+    Math.max(0, ...pins.map((p) => 24 + contentWidth(p)));
   const titleWidth = measure(box.title, FONT.title) + 2 * PAD + (corner ? 28 : 12);
   const body = widest(inputs) + widest(outputs);
   box.width =
@@ -189,15 +240,26 @@ function layoutNode(diff: NodeDiff, node: Node, side: Side): NodeBox {
     : shape === 'bare' ? Math.max(body + PAD, 64)
     : Math.max(body + 24, titleWidth, measure(box.subtitle, FONT.small) + 2 * PAD, 112);
   box.width = Math.ceil(box.width / 16) * 16;
-  const rows = Math.max(inputs.length, outputs.length, 1);
-  box.height = box.header + rows * ROW + box.notes.length * 18 + 8;
+  const rows = (pins: PinBox[]) => pins.reduce((sum, p) => sum + p.height, 0);
+  box.height = box.header + Math.max(rows(inputs), rows(outputs), ROW) + box.notes.length * 18 + 8;
 
-  const place = (pins: PinBox[], x: number) => pins.forEach((p, i) => ((p.x = x), (p.y = box.y + box.header + 4 + i * ROW + ROW / 2)));
+  const place = (pins: PinBox[], x: number) => {
+    let top = box.y + box.header + 4;
+    for (const p of pins) (p.x = x), (p.y = top + p.height / 2), (top += p.height);
+  };
   place(inputs, box.x + PAD + 2);
   place(outputs, box.x + box.width - PAD - 2);
   if (corner) (corner.x = box.x + box.width - PAD - 4), (corner.y = box.y + 14);
   box.pins = [...(corner ? [corner] : []), ...inputs, ...outputs];
   return box;
+}
+
+export const labelWidth = (p: PinBox) => (p.label ? measure(p.label, FONT.text) : 0);
+
+/** The name of a pin and its value. */
+export function contentWidth(p: PinBox): number {
+  if (!p.value) return labelWidth(p);
+  return p.value.under ? Math.max(labelWidth(p), p.value.width) : labelWidth(p) + p.value.width + 14;
 }
 
 function labelOf(pin: Pin, node: Node): string {
@@ -209,22 +271,63 @@ function labelOf(pin: Pin, node: Node): string {
   return cut(pinName(pin), 32);
 }
 
-function valueOf(diff: PinDiff, pin: Pin, linked: boolean, side: Side): { value: string; fullValue: string } {
-  const changed = diff.before && diff.after && sameValue(diff.before.default) !== sameValue(diff.after.default);
-  const text = (p: Pin) => {
-    const value = p.default ?? '';
+/** The colour of "(R=1.0,G=0.5,B=0.0,A=1.0)", for the browser. The two types of Unreal do not count in the same way. */
+export function colorOf(value: string, type: string): { color: string; text: string } | undefined {
+  const linear = /\bLinearColor$/.test(type);
+  if (!linear && !/\bColor$/.test(type)) return undefined;
+  const part = (name: string) => Number(new RegExp(`\\b${name}=(-?[\\d.]+)`).exec(value)?.[1] ?? (name === 'A' ? (linear ? 1 : 255) : 0));
+  if (!/^\(.*\b[RGB]=/.test(value)) return undefined;
+  const [r, g, b, a] = ['R', 'G', 'B', 'A'].map(part) as [number, number, number, number];
+  if ([r, g, b, a].some(Number.isNaN)) return undefined;
+  const opacity = linear ? a : a / 255;
+  // The square is always opaque: a transparent colour would not be seen. The opacity is written next to it.
+  return { color: linear ? `color(srgb-linear ${r} ${g} ${b})` : `rgb(${r} ${g} ${b})`, text: opacity === 1 ? '' : `A ${Math.round(opacity * 100) / 100}` };
+}
+
+function lookOf(pin: Pin, changed: boolean): Look | undefined {
+  const value = pin.default ?? '';
+  const { category, object = '', container } = pin.type;
+  if (category === 'bool' && !container && /^(true|false)$/i.test(value)) return { kind: 'switch', on: /^true$/i.test(value) };
+  if (category === 'struct') {
+    const color = colorOf(value, object);
+    if (color) return { kind: 'color', ...color };
     // Like the editor, which does not write the value of a struct on the node. This keeps the node narrow.
-    if (!changed && value.length > 18 && p.type.category === 'struct') return '';
-    return cut(shortValue(value).replace(/^(-?\d+\.\d+?)0+$/, '$1'), changed ? 28 : 18);
-  };
-  if (side === 'both' && changed && diff.before && diff.after) {
-    return {
-      value: `${text(diff.before) || 'empty'} → ${text(diff.after) || 'empty'}`,
-      fullValue: `${diff.before.default ?? ''} → ${diff.after.default ?? ''}`,
-    };
+    if (!changed && value.length > 18) return undefined;
   }
-  if (pin.output || (linked && !changed)) return { value: '', fullValue: '' };
-  return { value: text(pin) || (changed ? 'empty' : ''), fullValue: pin.default ?? '' };
+  if (!value) return changed ? { kind: 'text', lines: ['empty'] } : undefined;
+  return { kind: 'text', lines: wrapValue(shortValue(value).replace(/^(-?\d+\.\d+?)0+$/, '$1')) };
+}
+
+function sizeOf(look: Look): { width: number; height: number } {
+  if (look.kind === 'switch') return { width: 24, height: 12 };
+  if (look.kind === 'color') return { width: 14 + (look.text ? measure(look.text, FONT.small) + 5 : 0), height: 14 };
+  return { width: Math.max(...look.lines.map((line) => measure(line, FONT.small))) + 2 * VALUE_PAD, height: look.lines.length * VALUE_LINE + 4 };
+}
+
+function valueOf(diff: PinDiff, pin: Pin, linked: boolean, side: Side): ValueBox | undefined {
+  const { before, after } = diff;
+  const changed = !!before && !!after && sameValue(before.default) !== sameValue(after.default);
+  const place = (looks: Look[], full: string): ValueBox => {
+    const sizes = looks.map(sizeOf);
+    const column = looks.some((look) => look.kind === 'text' && look.lines.length > 1);
+    const width = column ? Math.max(...sizes.map((s) => s.width)) : sizes.reduce((sum, s) => sum + s.width + 4, -4);
+    const height = column ? sizes.reduce((sum, s) => sum + s.height, 0) : Math.max(...sizes.map((s) => s.height));
+    let [x, y] = [0, -height / 2];
+    const parts = looks.map((look, i): Placed => {
+      const size = sizes[i]!;
+      const part = { ...look, ...size, x, y: column ? y : -size.height / 2 };
+      if (column) y += size.height;
+      else x += size.width + 4;
+      return part;
+    });
+    return { parts, width, height, full, under: !!pinName(pin) && ['string', 'text', 'name'].includes(pin.type.category) && looks.some((look) => look.kind === 'text') };
+  };
+  if (side === 'both' && changed) {
+    return place([lookOf(before, true)!, { kind: 'text', lines: ['→'] }, lookOf(after, true)!], `${before.default ?? ''} → ${after.default ?? ''}`);
+  }
+  if (!changed && (pin.output || linked)) return undefined;
+  const look = lookOf(pin, changed);
+  return look && place([look], pin.default ?? '');
 }
 
 export function bounds(boxes: Box[]): Box | undefined {

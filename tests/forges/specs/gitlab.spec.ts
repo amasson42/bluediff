@@ -6,6 +6,7 @@ import { expect, extension, openGraphIn, seed, test } from '../browser';
 
 const { game, lfs, fork } = seed;
 const notification = 'Content/WBP_Notification.uasset';
+const homeScreen = 'Content/WBP_HomeScreen.uasset';
 /** GitLab sends the browser to a bucket that refuses it: only the extension can download the file. */
 const noLfs = !extension && /s3-refused/.test(process.env.FORGE_NAME!);
 
@@ -115,7 +116,53 @@ for (const r of [game, lfs]) {
       expect(others).toBe(1);
     });
   });
+
+  test.describe(`a compare page, ${kind}`, () => {
+    test.skip(r === lfs && noLfs);
+    test('only incoming changes', async ({ page }) => {
+      await page.goto(`${r.repo}/-/compare/main...change`);
+      const changed = await openGraph(page, notification);
+      await expect(changed.locator('.pane')).toHaveCount(2);
+      await expect(changed.locator('.node.added')).toHaveCount(3);
+      await expect((await openGraph(page, r.special)).locator('.node')).toHaveCount(83);
+      // In LFS, git only sees short pointers, and takes this file for a renamed one.
+      if (r === game) await expect((await openGraph(page, 'Content/Old/BP_Deleted.uasset')).locator('.pane')).toHaveCount(1);
+      await expect((await openGraph(page, 'Content/BP_After.uasset')).locator('.pane')).toHaveCount(2);
+      // It changed on main only.
+      await expect(file(page, homeScreen)).toHaveCount(0);
+    });
+
+    test('all changes since the source', async ({ page }) => {
+      for (const range of ['main...change?straight=true', `${r.moved}..${r.head}`]) {
+        const answer = await page.goto(`${r.repo}/-/compare/${range}`);
+        // Older versions only have the first address.
+        if (!range.includes('...') && answer!.status() === 404) continue;
+        // The change on main shows backwards.
+        const main = await openGraph(page, homeScreen);
+        await expect(main.locator('.pane')).toHaveCount(2);
+        await expect(main.locator('.node.removed, .node.changed')).not.toHaveCount(0);
+        await expect((await openGraph(page, notification)).locator('.node.added')).toHaveCount(3);
+      }
+    });
+  });
 }
+
+test('a compare page between a fork and its original', async ({ page }) => {
+  test.skip(noLfs);
+  const { id } = await (await page.request.get(`api/v4/projects/${encodeURIComponent(fork.repo)}`)).json();
+  for (const range of ['main...from-fork?', 'main...from-fork?straight=true&']) {
+    await page.goto(`bob/lfs/-/compare/${range}from_project_id=${id}`);
+    const box = await openGraph(page, homeScreen);
+    await expect(box.locator('.pane'), range).toHaveCount(2);
+    await expect(box.locator('.node.changed'), range).not.toHaveCount(0);
+  }
+  // The original has moved on since: the fork does not have this commit.
+  await page.goto(`bob/lfs/-/compare/ahead...from-fork?from_project_id=${id}`);
+  await expect((await openGraph(page, homeScreen)).locator('.node.changed')).not.toHaveCount(0);
+  await expect(file(page, notification)).toHaveCount(0);
+  await page.goto(`bob/lfs/-/compare/ahead...from-fork?straight=true&from_project_id=${id}`);
+  await expect((await openGraph(page, notification)).locator('.node.removed')).toHaveCount(3);
+});
 
 test('a merge request from a fork, whose LFS files are in the fork', async ({ page }) => {
   test.skip(noLfs);

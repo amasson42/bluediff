@@ -38,6 +38,7 @@ Cases to handle:
 | --- | --- |
 | Added or deleted file | One version is missing. Leave it `undefined` |
 | Renamed file | The old path is needed for the old version |
+| Two branches compared | The address only has names. Find the commits that the page shows, and the common ancestor if the forge starts from it |
 | First commit, merge commit | No parent, or several: the forge compares with the first |
 | LFS | Which address gives the real file, and what comes back when the forge does not have it. A pointer file must never reach the viewer |
 | LFS on S3 | The forge can send the browser to another site. `download()` handles it, with the extension or with a message |
