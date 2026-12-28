@@ -1,6 +1,6 @@
 # Bluediff — design specification
 
-Dec 9, 2026 · updated Dec 27, 2026 · @Arthur
+Dec 9, 2026 · updated Dec 28, 2026 · @Arthur
 
 Bluediff shows Blueprint changes as graphs, inside the pull request and commit pages of a self-hosted git forge. This spec covers v0, the first release, shipped as a beta. The task lists are in [milestones/](milestones/README.md).
 
@@ -69,8 +69,11 @@ The parser stays at a fixed version. It passed its first test on 74 public Bluep
 | --- | --- | --- |
 | Blueprint graphs (classes, function libraries, macro libraries, interfaces) | Graph diff | v0 |
 | Blueprint variables, components and class defaults | Before and after table | v0 |
-| Animation Blueprints, Widget Blueprints, materials | Graph or tree diff | Later |
-| Data tables, data assets, structs, enums | Table diff | Later |
+| Animation Blueprints | Graph diff, with the state machines and what is inside each state and transition | Milestone 7 |
+| UI widgets | Tree diff of the widgets, tables of the bindings and animations | Milestone 7 |
+| Materials and material functions | Graph diff | Milestone 7 |
+| Material instances, data tables | Table diff | Milestone 7 |
+| Data assets, structs, enums, curves | Table diff | Later |
 | Textures | Before and after image | Later |
 | Maps and anything else | Not handled | — |
 
@@ -85,14 +88,19 @@ The parser gives the viewer a model that does not depend on the engine version:
 - **Graph:** name, kind (event, function, macro, collapsed), nodes.
 - **Node:** ID (`NodeGuid`), class, function or variable it refers to, position, size, comment, pins.
 - **Pin:** ID, name, direction, type, default value, hidden or not, links to other pins.
-- **Blueprint:** parent class, variables, components, class defaults.
+- **Blueprint:** parent class, variables, components, class defaults. Other assets do not have it.
+- **Widget:** ID, name, class, parent, settings of its place in the parent, own settings.
+- **Table:** columns and rows. Used for data tables, material parameters, widget bindings and animations.
 
 Rules:
 
 - Include comment boxes, reroute nodes and graphs inside collapsed nodes.
 - Properties equal to their default are missing from the file. A node with no stored position is at 0.
 - Titles come from the class and member names, cleaned up: `K2_SetActorLocation` becomes "Set Actor Location". Display names that a project sets in its own C++ code are not in the file, so they are not shown. A call says "Target is …" when its target pin is visible, like the editor.
-- Every link is stored on both of its ends. If the two ends disagree, show the graph with a warning.
+- A graph inside a state, a transition or a collapsed node names the node that contains it.
+- Materials store each link once, on the node that receives it, so the parser writes the other end. A material lists its expressions, and the list can miss some that are used: what the listed ones use is read too, and the rest is left out as unused.
+- A structure is read value by value ("Brush.TintColor"), so that a change names the one value that is different.
+- In Blueprints, every link is stored on both of its ends. If the two ends disagree, show the graph with a warning.
 
 ## Diff
 
@@ -101,6 +109,9 @@ Rules:
 - A node is changed when a default value, a link, its comment, its pins, or the function or variable it refers to is different.
 - For an added or deleted file, show the single version.
 - Variables, components and class defaults are compared as before and after tables.
+- Match widgets by ID, or by name when an engine does not store IDs. When one widget moves, only that one is marked, not those after it.
+- Match table rows by name, and columns by name. A new column is one change, not one for each row. Another order of the columns is not a change.
+- A change in a nested graph marks each node that leads to it.
 
 ## Viewer
 
@@ -110,6 +121,9 @@ Rules:
 - A list of graphs, with the changed ones first.
 - Looks like the Unreal editor: same positions and row heights, so that wires run the same way, same names for pins, and comment titles in the size the author chose. This was checked with the editor's own picture of a public Blueprint. Colours are not copied where they would hide the colours of the changes: comment boxes are always grey.
 - Values are on the nodes: booleans as switches, colours as squares, text in full on up to 12 lines, under the name of its pin like in the editor. A changed value shows the old and the new one. The details have the value as the file has it. Structs other than colours are only written in the details, or when they changed.
+- State machines are drawn like in the editor: a transition is a round button between two states. A double click on a node opens the graph inside it, and a button leads back.
+- UI widgets are a list with one line each, indented like the tree in the editor. A click shows the settings of the widget, changed ones first.
+- Changed rows of a table come first. The others are shown 200 at first, then on demand.
 - Read-only: zoom and pan work; moving, linking, deleting and pasting do not.
 - Unknown node types still appear, with their pins and a title made from their class name.
 - Follows the forge's light or dark theme.

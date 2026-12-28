@@ -1,7 +1,7 @@
 // Draws one graph as SVG. Text from the file only goes through `textContent`, never HTML.
 
 import type { GraphDiff, LinkDiff, LinkEnd } from '../diff/diff';
-import { bounds, contentWidth, labelWidth, layoutGraph, LINE, UNDER, VALUE_LINE, VALUE_PAD, type Box, type NodeBox, type PinBox, type Side, type ValueBox } from './layout';
+import { bounds, center, contentWidth, labelWidth, layoutGraph, LINE, UNDER, VALUE_LINE, VALUE_PAD, type Box, type NodeBox, type PinBox, type Side, type ValueBox } from './layout';
 
 export interface DrawnNode {
   box: NodeBox;
@@ -58,8 +58,8 @@ function categoryClass(category: string): string {
 function drawNode(box: NodeBox): SVGGElement {
   const { x, y, width, height, state, shape } = box;
   const name = `${box.node.title}${NAMES[state] ? `, ${NAMES[state]}` : ''}`;
-  const g = svg('g', { class: `node ${shape} ${state} ${headerKind(box)} ${box.node.enabledState === 'Disabled' ? 'disabled' : ''}`, 'data-node': box.diff.id });
-  g.append(svg('title', {}, name));
+  const g = svg('g', { class: `node ${shape} ${state} ${headerKind(box)} ${box.node.enabledState === 'Disabled' ? 'disabled' : ''} ${box.diff.insideChanged ? 'inside' : ''}`, 'data-node': box.diff.id });
+  g.append(svg('title', {}, box.diff.insideChanged ? `${name}. The graph inside changed` : name));
 
   if (shape === 'knot') {
     const category = box.pins[0]?.pin.type.category ?? '';
@@ -68,8 +68,15 @@ function drawNode(box: NodeBox): SVGGElement {
     return g;
   }
 
-  g.append(svg('rect', { class: 'body', x, y, width, height, rx: 6 }));
-  if (shape === 'set') {
+  const round = shape === 'transition' ? width / 2 : shape === 'state' ? Math.min(height / 2, 16) : 6;
+  g.append(svg('rect', { class: 'body', x, y, width, height, rx: round }));
+  if (shape === 'transition') {
+    // Two arrows, like the editor's icon.
+    g.append(svg('path', { class: 'arrows', d: `M${x + 5} ${y + 8}h11l-3 -3M${x + 17} ${y + 14}h-11l3 3` }));
+  } else if (shape === 'state') {
+    g.append(svg('text', { class: 'title', x: x + width / 2, y: y + height / 2 + (box.subtitle ? -3 : 5) }, box.title));
+    if (box.subtitle) g.append(svg('text', { class: 'subtitle', x: x + width / 2, y: y + height / 2 + 14 }, box.subtitle));
+  } else if (shape === 'set') {
     g.append(svg('text', { class: 'title', x: x + width / 2, y: y + 19 }, box.title));
   } else if (box.header) {
     g.append(svg('path', { class: 'header', d: `M${x} ${y + box.header}V${y + 6}a6 6 0 0 1 6 -6H${x + width - 6}a6 6 0 0 1 6 6V${y + box.header}Z` }));
@@ -81,8 +88,9 @@ function drawNode(box: NodeBox): SVGGElement {
   }
   for (const pin of box.pins) drawPin(g, box, pin);
   box.notes.forEach((note, i) => g.append(svg('text', { class: 'more', x: x + 12, y: y + height - 8 - (box.notes.length - 1 - i) * 18 }, note)));
+  if (state === 'same' && box.diff.insideChanged) g.append(svg('rect', { class: 'outline', x: x - 2, y: y - 2, width: width + 4, height: height + 4, rx: round + 2 }));
   if (state !== 'same') {
-    g.append(svg('rect', { class: 'outline', x: x - 2, y: y - 2, width: width + 4, height: height + 4, rx: 8 }));
+    g.append(svg('rect', { class: 'outline', x: x - 2, y: y - 2, width: width + 4, height: height + 4, rx: round + 2 }));
     g.append(svg('circle', { class: 'badge', cx: x + width, cy: y, r: 10 }));
     g.append(svg('text', { class: 'badge-text', x: x + width, y: y + 5 }, BADGES[state] ?? ''));
   }
@@ -97,6 +105,10 @@ function commentLine({ x, y, fontSize }: NodeBox, line: string, i: number): SVGT
 
 function headerKind({ node, shape }: NodeBox): string {
   if (shape !== 'normal') return '';
+  if (/^Material/.test(node.class)) {
+    if (/^Material$|Function(Input|Output)$/.test(node.class)) return 'entry';
+    return /Texture/.test(node.class) ? 'call' : /Parameter$/.test(node.class) ? 'pure' : 'flow';
+  }
   if (/Event|InputAction|InputKey/.test(node.class)) return 'event';
   if (/FunctionEntry|FunctionResult|Tunnel/.test(node.class)) return 'entry';
   if (node.pins.some((p) => p.type.category === 'exec')) return /Call|VariableSet/.test(node.class) ? 'call' : 'flow';
@@ -147,6 +159,8 @@ function drawValue({ parts, full }: ValueBox, left: number, middle: number): SVG
 }
 
 function drawLink(link: LinkDiff, nodes: Map<string, DrawnNode>): DrawnLink | undefined {
+  const states = [nodes.get(link.from.node)?.box, nodes.get(link.to.node)?.box] as const;
+  if (states[0] && states[1] && [states[0], states[1]].every((b) => b.shape === 'state' || b.shape === 'transition')) return drawArrow(link, states[0], states[1]);
   const from = endOf(link.from, nodes);
   const to = endOf(link.to, nodes);
   if (!from || !to) return undefined;
@@ -160,6 +174,31 @@ function drawLink(link: LinkDiff, nodes: Map<string, DrawnNode>): DrawnLink | un
     box: { x: left, y: top, width: Math.max(to.x, from.x + reach) - left, height: Math.abs(to.y - from.y) + 1 },
     element: svg('path', { class: `link ${link.state} ${categoryClass(link.from.pin.type.category)}`, d }),
   };
+}
+
+/** Between two states: a straight line. The arrow is where it enters the next state. */
+function drawArrow(link: LinkDiff, a: NodeBox, b: NodeBox): DrawnLink {
+  const [from, to] = [edge(a, center(b)), edge(b, center(a))];
+  let d = `M${from.x} ${from.y}L${to.x} ${to.y}`;
+  if (b.shape === 'state') {
+    const angle = Math.atan2(to.y - from.y, to.x - from.x);
+    const side = (turn: number) => `${to.x - 10 * Math.cos(angle + turn)} ${to.y - 10 * Math.sin(angle + turn)}`;
+    d += `M${side(0.5)}L${to.x} ${to.y}L${side(-0.5)}`;
+  }
+  return {
+    box: { x: Math.min(from.x, to.x) - 8, y: Math.min(from.y, to.y) - 8, width: Math.abs(to.x - from.x) + 16, height: Math.abs(to.y - from.y) + 16 },
+    element: svg('path', { class: `link ${link.state} t-exec`, d }),
+  };
+}
+
+/** Where a line from the middle of a box to another point leaves the box. */
+function edge(box: NodeBox, to: { x: number; y: number }): { x: number; y: number } {
+  const from = center(box);
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  const part = box.shape === 'transition'
+    ? box.width / 2 / (Math.hypot(dx, dy) || 1)
+    : Math.min(box.width / 2 / (Math.abs(dx) || 1e-6), box.height / 2 / (Math.abs(dy) || 1e-6));
+  return { x: from.x + dx * Math.min(part, 1), y: from.y + dy * Math.min(part, 1) };
 }
 
 function endOf(end: LinkEnd, nodes: Map<string, DrawnNode>): { x: number; y: number } | undefined {

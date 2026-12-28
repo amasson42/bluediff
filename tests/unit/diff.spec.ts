@@ -19,10 +19,12 @@ function edited(edit: (m: Model) => void): ModelDiff {
 const find = (m: Model, text: string) => m.graphs.flatMap((g) => g.nodes).find((n) => n.title === text)!;
 
 test('a file compared with itself has no change', () => {
-  for (const name of ['5.2_BP_Enemy', '5.6_BP_VRPawn', '5.9_WBP_SettingEntry_Slider', '5.9_BP_Actor_Default_Variables']) {
+  for (const name of ['5.2_BP_Enemy', '5.6_BP_VRPawn', '5.9_WBP_SettingEntry_Slider', '5.9_BP_Actor_Default_Variables', '5.3_ABP_Boss', '5.4_MF_Weather', '5.5_WBP_HUD', '5.8_M_Decal', '5.8_DT_Products']) {
     const d = diffModels(load(name), load(name));
     expect(d.graphs.filter((g) => g.state !== 'same' || g.links.some((l) => l.state !== 'same'))).toEqual([]);
+    expect(d.graphs.flatMap((g) => g.nodes).filter((n) => n.insideChanged)).toEqual([]);
     expect(d.tables.flatMap((t) => t.rows).filter((r) => r.state !== 'same')).toEqual([]);
+    expect(d.tree?.items.filter((w) => w.state !== 'same') ?? []).toEqual([]);
   }
 });
 
@@ -95,7 +97,7 @@ test('finds added and removed graphs, and puts changed ones first', () => {
 
 test('compares variables, components, defaults and the parent class', () => {
   const d = edited((m) => {
-    const b = m.blueprint;
+    const b = m.blueprint!;
     b.parent = '/Script/Engine.Pawn';
     b.variables[0]!.default = 'other';
     b.variables.push({ id: 'X', name: 'Fresh', type: 'bool', default: 'true', settings: [] });
@@ -151,4 +153,95 @@ test('the same number written differently is not a change', () => {
   set('1.0')(before);
   set('1.000000')(after);
   expect(diffModels(before, after).graphs.flatMap(states)).toEqual([]);
+});
+
+// --- Other kinds of assets ---
+
+const widgets = (d: ModelDiff) => d.tree!.items.filter((w) => w.state !== 'same').map((w) => `${w.state} ${(w.after ?? w.before)!.name}`);
+
+function hud(edit: (list: NonNullable<Model['widgets']>, find: (name: string) => NonNullable<Model['widgets']>[number]) => void): ModelDiff {
+  const after = load('5.3_W_MainHud');
+  edit(after.widgets!, (name) => after.widgets!.find((w) => w.name === name)!);
+  return diffModels(load('5.3_W_MainHud'), after);
+}
+
+test('widgets: a new name, a new setting and a new place are changes of the same widget', () => {
+  const renamed = hud((_, find) => (find('CoinText').name = 'Coins'));
+  expect(widgets(renamed)).toEqual(['changed Coins']);
+  expect(renamed.tree!.items.find((w) => w.state === 'changed')!.changes).toEqual([{ label: 'Name', before: 'CoinText', after: 'Coins' }]);
+
+  const set = hud((_, find) => (find('CoinText').properties[0]!.value = 'other'));
+  expect(widgets(set)).toEqual(['changed CoinText']);
+
+  // Only the widget that moved is marked, not all those after it.
+  const order = hud((list) => list.splice(1, 0, ...list.splice(list.findIndex((w) => w.name === 'PauseButton'), 1)));
+  expect(widgets(order)).toEqual(['moved PauseButton']);
+  const parent = hud((_, find) => (find('CoinText').parent = find('CanvasPanel_40').id));
+  expect(widgets(parent)).toEqual(['moved CoinText']);
+  expect(parent.tree!.items.find((w) => w.state === 'moved')!.changes).toEqual([{ label: 'Parent', before: 'CoinHorizontalBox', after: 'CanvasPanel_40' }]);
+});
+
+test('widgets: a removed one stays where it was, and engines without IDs are compared by name', () => {
+  const d = hud((list) => list.splice(list.findIndex((w) => w.name === 'CoinImage'), 1));
+  expect(widgets(d)).toEqual(['removed CoinImage']);
+  const names = d.tree!.items.map((w) => (w.after ?? w.before)!.name);
+  expect(names.indexOf('CoinImage')).toBe(names.indexOf('CoinText') - 1);
+
+  const byName = hud((list) => {
+    const ids = new Map(list.map((w) => [w.id, w.name]));
+    for (const w of list) (w.id = w.name), (w.parent = ids.get(w.parent) ?? '');
+  });
+  expect(widgets(byName)).toEqual([]);
+});
+
+test('tables: a new column is one change, not one in each row', () => {
+  const after = load('5.7_DT_GameDifficulty');
+  const rowsOf = after.tables!.find((t) => t.title === 'Rows')!;
+  rowsOf.columns.splice(1, 0, 'Color');
+  for (const r of rowsOf.rows) r.cells.splice(1, 0, 'red');
+  const d = diffModels(load('5.7_DT_GameDifficulty'), after);
+  const table = d.tables.find((t) => t.title === 'Rows')!;
+  expect(table.columns.filter((c) => c.state !== 'same')).toEqual([{ name: 'Color', state: 'added' }]);
+  expect(rows(d, 'Rows')).toEqual([]);
+
+  rowsOf.rows[1]!.cells[3] = '7';
+  expect(rows(diffModels(load('5.7_DT_GameDifficulty'), after), 'Rows').map((r) => [r.state, r.cells[3]])).toEqual([['changed', { before: '1', after: '7' }]]);
+});
+
+test('a change inside a state is shown on all the nodes that lead to it', () => {
+  const after = load('5.3_ABP_Boss');
+  const rule = after.graphs.find((g) => g.kind === 'transition')!;
+  rule.nodes[0]!.comment = 'new';
+  const d = diffModels(load('5.3_ABP_Boss'), after);
+  expect(d.graphs.filter((g) => g.state !== 'same').map((g) => [g.name, g.inside])).toEqual([['Transition', 'BS_BossMovement to Ultimate_Roar']]);
+  expect(d.graphs.flatMap((g) => g.nodes).filter((n) => n.insideChanged).map(title).sort()).toEqual(['BS_BossMovement to Ultimate_Roar', 'Main State Machine']);
+});
+
+test('animation: a new layer in a real project', () => {
+  const d = diffModels(load('5.1_ABP_Bomber'), load('5.2_ABP_Bomber'));
+  expect(states(graph(d, 'AnimGraph'))).toEqual([
+    'added MainLayer', "added Save cached pose 'MovePose'", "added Use cached pose 'MovePose'", 'changed Idle_Run', 'changed Output Pose',
+  ]);
+  expect(graph(d, 'MainLayer').state).toBe('added');
+  expect(rows(d, 'Class').map((r) => r.cells[1]!.after)).toEqual(['/Game/Bomber/SkeletalMeshes/Animations/ALI_FullBody.ALI_FullBody_C']);
+});
+
+test('widgets: removed power-ups in a real project', () => {
+  const d = diffModels(load('5.5_WBP_HUD_v1'), load('5.5_WBP_HUD'));
+  expect(widgets(d).filter((w) => w.startsWith('removed PowerUp'))).toHaveLength(18);
+  expect(rows(d, 'View bindings').map((r) => [r.state, r.cells[0]!.before])).toEqual([
+    ['removed', 'PowerUp_Fire_Percent.Value'], ['removed', 'PowerUp_Bomb_Percent.Value'], ['removed', 'PowerUp_Skate_Percent.Value'],
+  ]);
+  const button = d.tree!.items.find((w) => w.after?.name === 'RestartButton')!;
+  expect(button.changes).toContainEqual({ label: 'Widget Style, Hovered, Image Size', before: '(X=512.0, Y=512.0)', after: '(X=100.0, Y=95.0)' });
+});
+
+test('material instances and data tables in a real project', () => {
+  const blue = diffModels(load('5.7_MI_Bomb_Blue_v1'), load('5.7_MI_Bomb_Blue'));
+  expect(rows(blue, 'Parameters').map((r) => `${r.state} ${r.cells[0]!.before}`)).toEqual(['removed Bottom Roughness_01', 'removed Bottom Roughness_02', 'removed Metallic', 'removed Flake Color Alpha']);
+  const levels = diffModels(load('5.7_DT_GameDifficulty_v1'), load('5.7_DT_GameDifficulty'));
+  expect(rows(levels, 'Rows').map((r) => `${r.state} ${r.cells[0]!.before}`)).toEqual(['removed Vanila']);
+  // The columns of this structure were put in another order, which is not a change.
+  const weather = diffModels(load('5.4_DT_Weather_v1'), load('5.4_DT_Weather'));
+  expect(rows(weather, 'Rows').map((r) => [r.state, r.cells[0]!.after])).toEqual([['changed', 'Clear']]);
 });

@@ -2,6 +2,8 @@
 
 Shows Unreal Engine Blueprint diffs as graphs, inside the commit, pull request and compare pages of Gitea, Forgejo and GitLab.
 
+It also shows the widgets, bindings and animations of UI widgets, the state machines of animation Blueprints, materials with their functions and instances, and data tables.
+
 **In development.** It works in Gitea from 1.19, in Forgejo from 1.21 and in GitLab. See the [milestones](docs/milestones/README.md) and the [design](docs/DESIGN.md).
 
 ## Install in a forge
@@ -78,4 +80,4 @@ Do whatever you want from it. It’s vibecoded anyway.
 
 [0BSD](LICENSE): use, change and share it for any purpose, without conditions.
 
-Two folders hold work by others, under their own licenses: [parser/vendor/](parser/vendor) (MIT-0) and [parser/tests/assets/](parser/tests/assets/NOTICE.md) (test Blueprints, mostly MIT and Apache-2.0).
+Two folders hold work by others, under their own licenses: [parser/vendor/](parser/vendor) (MIT-0) and [parser/tests/assets/](parser/tests/assets/NOTICE.md) (test files, mostly MIT and Apache-2.0).

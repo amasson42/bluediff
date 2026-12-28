@@ -6,7 +6,7 @@ import type { Model } from '../src/model';
 import { load } from './unit/models';
 
 const assets = 'parser/tests/assets';
-const blueprints = readdirSync(assets).filter((f) => f.endsWith('.uasset') && f !== '5.7_Actor.uasset');
+const supported = readdirSync(assets).filter((f) => f.endsWith('.uasset') && f !== '5.7_Actor.uasset');
 const enemy = '5.2_BP_Enemy.uasset';
 const notification = ['5.6_WBP_Notification_v1.uasset', '5.6_WBP_Notification.uasset'];
 
@@ -27,12 +27,12 @@ async function fakeModels(page: Page, model: Model, after = model) {
     r.fulfill({ contentType: 'text/javascript', body: `onmessage = (e) => postMessage({ json: e.data.byteLength === ${size} ? ${json(after)} : ${json(model)} }); postMessage({ ready: true });` }));
 }
 
-test('every test Blueprint opens, and all its nodes and links are drawn', async ({ page }) => {
-  test.setTimeout(60_000);
+test('every test file opens, and all its nodes and links are drawn', async ({ page }) => {
+  test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  for (const file of blueprints) {
+  for (const file of supported) {
     const { graphs } = load(file.replace('.uasset', ''));
     await page.locator('#clear').click({ force: true, timeout: 1000 }).catch(() => {});
     await choose(page, file);
@@ -140,7 +140,7 @@ test('text from a file is never HTML, and unknown nodes still appear', async ({ 
   const evil = '<img src=x onerror="window.hacked=1"><b>x</b>';
   const model = load('5.2_BP_Enemy');
   const graph = model.graphs[0]!;
-  graph.name = model.blueprint.name = model.blueprint.parent = evil;
+  graph.name = model.name = model.blueprint!.parent = evil;
   model.warnings = [evil];
   for (const n of graph.nodes) {
     n.title = n.comment = n.subtitle = evil;
@@ -148,7 +148,7 @@ test('text from a file is never HTML, and unknown nodes still appear', async ({ 
     for (const p of n.pins) (p.label = p.default = p.type.display = evil), (p.type.category = evil);
   }
   graph.nodes[0]!.class = 'K2Node_FromSomePlugin';
-  model.blueprint.variables[0]!.name = model.blueprint.variables[0]!.default = evil;
+  model.blueprint!.variables[0]!.name = model.blueprint!.variables[0]!.default = evil;
   await fakeModels(page, model);
   await open(page, enemy);
   await expect(page.locator('.node')).toHaveCount(graph.nodes.length);
@@ -229,7 +229,7 @@ test('swaps, clears, and compares files chosen one by one', async ({ page }) => 
 
 test('says when the difference is in a part that is not read', async ({ page }) => {
   await open(page, enemy, enemy);
-  await expect(page.locator('.note')).toContainText('No difference in the graphs');
+  await expect(page.locator('.note')).toContainText('No difference in what Bluediff shows');
 });
 
 test('the report has no name from the project', async ({ page }) => {
@@ -240,9 +240,9 @@ test('the report has no name from the project', async ({ page }) => {
   expect(value).toContain('K2Node_CallFunction');
   expect(value).toMatch(/Before: \d+ KB[\s\S]*After: \d+ KB/);
   for (const name of notification) {
-    const { blueprint, graphs, package: path } = load(name.replace('.uasset', ''));
+    const { blueprint, name: own, graphs, package: path } = load(name.replace('.uasset', ''));
     // Names of the engine itself can appear; every name the project chose cannot.
-    const names = [name, path, blueprint.name, ...graphs.map((g) => g.name), ...blueprint.variables.map((v) => v.name), ...graphs.flatMap((g) => g.nodes).map((n) => n.title)];
+    const names = [name, path, own, ...graphs.map((g) => g.name), ...blueprint!.variables.map((v) => v.name), ...graphs.flatMap((g) => g.nodes).map((n) => n.title)];
     for (const n of names.filter((n) => n.length > 5)) expect(value).not.toContain(n);
   }
 });
@@ -258,7 +258,7 @@ test('the page itself cannot run WebAssembly, only the worker can', async ({ pag
 
 test('says why a file has no graph', async ({ page }) => {
   await open(page, '5.7_Actor.uasset');
-  await expect(error(page)).toContainText('This asset is a Static Mesh Actor, not a Blueprint.');
+  await expect(error(page)).toContainText('This asset is a Static Mesh Actor. Bluediff shows Blueprints, materials and data tables.');
 
   await page.locator('#before').setInputFiles([
     { name: 'pointer.uasset', mimeType: '', buffer: Buffer.from('version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 5\n') },
@@ -343,6 +343,86 @@ test('looks like the Unreal editor', async ({ page }) => {
     return Number(from) === y && Number(to) === y;
   }).length, row);
   expect(straight).toBeGreaterThanOrEqual(3);
+});
+
+test('a state machine leads to what is inside its states and transitions', async ({ page }) => {
+  await open(page, '5.3_ABP_Boss.uasset');
+  await item(page, 'AnimGraph').click();
+  const node = (title: string) => page.locator('.node', { has: page.locator('.title', { hasText: new RegExp(`^${title}$`) }) }).first();
+  await node('Main State Machine').locator('.title').dblclick();
+  await expect(page.locator('.node.state')).toHaveCount(6);
+  await expect(page.locator('.node.transition')).toHaveCount(5);
+  await node('Ultimate_Roar').locator('.title').dblclick();
+  await expect(node('Play Ultimate_Roar')).toBeVisible();
+  // Back to the state that contains it.
+  await page.locator('.up').click();
+  await expect(page.locator('.node.state')).toHaveCount(6);
+  await expect(page.locator('.details h2')).toHaveText('Ultimate_Roar');
+  await page.locator('.details .close').click();
+  await page.getByRole('button', { name: 'Show the whole graph' }).click();
+  await page.locator('.node.transition').first().click();
+  await page.locator('.details .open').click();
+  await expect(page.locator('.node', { hasText: 'Is Charging' })).toBeVisible();
+  await expect(page.locator('.item[aria-current=true] .name')).toHaveText('BS_BossMovement to Ultimate_Roar');
+
+  // The first click opens the details over a node near the bottom: the second one is then not on the node.
+  await page.locator('.up').click();
+  await page.locator('.details .close').click();
+  await page.getByRole('button', { name: 'Show the whole graph' }).click();
+  const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!;
+  const pane = await box(page.locator('.pane'));
+  const from = { x: pane.x + 40, y: pane.y + 40 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, from.y + pane.y + pane.height - 60 - (await box(node('DoublePain'))).y, { steps: 5 });
+  await page.mouse.up();
+  const low = await box(node('DoublePain'));
+  await page.mouse.dblclick(low.x + low.width / 2, low.y + low.height / 2);
+  await expect(node('Play DoublePain')).toBeVisible();
+});
+
+test('shows the widgets of a UI widget as a tree', async ({ page }) => {
+  await open(page, '5.5_WBP_HUD_v1.uasset', '5.5_WBP_HUD.uasset');
+  await item(page, 'Widgets').click();
+  await expect(page.locator('.widget.removed')).toHaveCount(21);
+  await expect(page.locator('.toolbar .group:visible')).toHaveCount(0);
+  await page.locator('.change', { hasText: 'RestartButton' }).filter({ hasText: 'Hovered, Image Size' }).click();
+  await expect(page.locator('.details h2')).toHaveText('RestartButton');
+  await expect(page.locator('.details li').first().locator('del')).toHaveText('(X=512.0, Y=512.0)');
+  await expect(page.locator('.details li').first().locator('ins')).toHaveText('(X=100.0, Y=95.0)');
+  await item(page, 'View bindings').click();
+  await expect(page.locator('tr.removed')).toHaveCount(3);
+  await expect(page.locator('.details')).toHaveCount(0);
+});
+
+test('shows materials, their instances and data tables', async ({ page }) => {
+  await open(page, '5.5_M_WindLeafSprite_v1.uasset', '5.5_M_WindLeafSprite.uasset');
+  await expect(page.locator('.pane')).toHaveCount(2);
+  await expect(page.locator('.pane').nth(1).locator('.node.added')).not.toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear' }).click();
+
+  await choose(page, '5.7_MI_Bomb_Blue_v1.uasset', '5.7_MI_Bomb_Blue.uasset');
+  await expect(page.locator('tr.removed')).toHaveCount(4);
+  await expect(page.locator('tr', { hasText: 'Base Color' }).locator('.swatch')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Clear' }).click();
+
+  await choose(page, '5.7_DT_GameDifficulty_v1.uasset', '5.7_DT_GameDifficulty.uasset');
+  await expect(page.locator('tr.removed')).toContainText('Vanilla Difficulty');
+  await expect(page.locator('tbody tr')).toHaveCount(4);
+});
+
+test('a table with thousands of rows opens fast, with its changes first', async ({ page }) => {
+  const table = (after: boolean) => {
+    const m = load('5.7_DT_GameDifficulty');
+    m.tables = [{ title: 'Rows', columns: ['Row', 'Value'], rows: Array.from({ length: 5000 }, (_, i) => ({ id: `r${i}`, cells: [`r${i}`, after && i === 4500 ? 'new' : 'old'] })) }];
+    return m;
+  };
+  await fakeModels(page, table(false), table(true));
+  await open(page, ...notification);
+  await expect(page.locator('tbody tr').first().locator('ins')).toHaveText('new');
+  await expect(page.locator('tbody tr')).toHaveCount(200);
+  await page.getByRole('button', { name: 'Show more rows (4800 left)' }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(1200);
 });
 
 test('values on nodes look like in the Unreal editor', async ({ page }) => {

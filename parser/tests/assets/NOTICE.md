@@ -1,4 +1,4 @@
-# Test Blueprints
+# Test files
 
 These files come from public projects and keep their own licenses. The number in front is the engine version that saved them.
 
@@ -6,16 +6,25 @@ These files come from public projects and keep their own licenses. The number in
 | --- | --- | --- |
 | `*_BP_Actor_Empty`, `5.0_BP_Actor_Simple`, `5.7_Actor`, `5.9_BP_Actor_Default_Variables` (`.uasset` and `.txt`) | [blueprintue/uasset-reader-js](https://github.com/blueprintue/uasset-reader-js) | MIT, Copyright (c) 2023 blueprintUE |
 | `5.0_BP_Arduino_Comm`, `5.1_BP_SerialCom` (`BP_SerialCom_v4_UE510` in the project) | [videofeedback/Unreal_Engine_SerialCOM_Plugin](https://github.com/videofeedback/Unreal_Engine_SerialCOM_Plugin) | MIT, Copyright (c) 2015 v1 FusionLabz/Gryzly32 (UE4Duino), 2017-2020 v2 Rodrigo Villani Pereira (UE4Duino), 2021-2022 v3 Ramiro Montes De Oca (SerialCOM) fork of (UE4Duino 2.2.5), 2022 v4 Ramiro Montes De Oca (SerialCOM) |
-| `5.2_BP_Enemy` | [YspCoder/PixelAdventure2D-UE5](https://github.com/YspCoder/PixelAdventure2D-UE5) | CC0-1.0 |
+| `5.0_wbp_FeatureID` | [Esri/arcgis-maps-sdk-unreal-engine-samples](https://github.com/Esri/arcgis-maps-sdk-unreal-engine-samples) | Apache-2.0 |
+| `5.1_ABP_Bomber`, `5.2_ABP_Bomber`, `5.5_WBP_HUD`, `5.7_DT_GameDifficulty`, `5.7_MI_Bomb_Blue`, and the `_v1` of the last three | [JanSeliv/Bomber](https://github.com/JanSeliv/Bomber) | MIT, Copyright (c) Yevhenii Selivanov |
+| `5.2_BP_Enemy`, `5.2_M_Background`, `5.2_MI_Background` | [YspCoder/PixelAdventure2D-UE5](https://github.com/YspCoder/PixelAdventure2D-UE5) | CC0-1.0 |
+| `5.3_ABP_Boss` | [M-U-T-E/basic-action-combat-proto](https://github.com/M-U-T-E/basic-action-combat-proto) | MIT, Copyright (c) 2026 mute. |
+| `5.3_GameplayLevelsDataTableBP` | [ScrappyCocco/UETrafficGame](https://github.com/ScrappyCocco/UETrafficGame) | MIT, Copyright (c) 2023 Michele |
 | `5.3_Helm_BP`, `5.5_Helm_BP` | [MarcedForLife/UnrealBPInspect](https://github.com/MarcedForLife/UnrealBPInspect) | Apache-2.0 |
-| `5.4_AC_Combat` | [polygonvariable/open-rpg-template](https://github.com/polygonvariable/open-rpg-template) | MIT, Copyright (c) 2024 Ayush Paul Tirkey |
+| `5.3_W_MainHud` | [baghelsachin47/EndlessRunner](https://github.com/baghelsachin47/EndlessRunner) | Apache-2.0 |
+| `5.4_AC_Combat`, `5.4_DT_Weather`, `5.4_DT_Weather_v1`, `5.4_MF_Weather` | [polygonvariable/open-rpg-template](https://github.com/polygonvariable/open-rpg-template) | MIT, Copyright (c) 2024 Ayush Paul Tirkey |
+| `5.5_M_WindLeafSprite`, `5.5_M_WindLeafSprite_v1` | [momnus/WindField](https://github.com/momnus/WindField) | MIT, Copyright (c) 2026 Pavel Rybakov |
+| `5.6_DT_Maps` | [Genialmanos/NativeDeepRL](https://github.com/Genialmanos/NativeDeepRL) | MIT, Copyright (c) 2026 Génialmanos |
 | `5.6_BP_VRPawn`, `5.6_WBP_Notification`, `5.6_WBP_Notification_v1` | [IGL5/UAVisualizer_VR](https://github.com/IGL5/UAVisualizer_VR) | Apache-2.0 |
 | `5.7_WBP_FriendEntry` | [guillemalqueza/Multiplayer-Social-Framework-Sample](https://github.com/guillemalqueza/Multiplayer-Social-Framework-Sample) | MIT, Copyright (c) 2026 Guillem Alqueza Mayench |
+| `5.8_DT_Products` | [ONE-store/onesdk_unreal](https://github.com/ONE-store/onesdk_unreal) | Apache-2.0 |
+| `5.8_M_Decal`, `5.8_MF_Foliage` | [BxKangKi/ShaderLibrary](https://github.com/BxKangKi/ShaderLibrary) | MIT, Copyright (c) 2025 Kiyeon Kang |
 | `5.8_WBP_AnimTest` | [tera8m4/rust-uasset](https://github.com/tera8m4/rust-uasset) | MIT-0, Copyright 2025 tera8 |
 | `5.8_WBP_HomeScreen`, `_v1` to `_v3` | [JeongJongMun/EasySession](https://github.com/JeongJongMun/EasySession) | MIT, Copyright (c) 2026 Langerak |
 | `5.9_WBP_SettingEntry_Slider` | [Elmarath/ModularGameSettings-Example](https://github.com/Elmarath/ModularGameSettings-Example) | MIT, Copyright (c) 2026 Elmarath |
 
-Files that end in `_v1`, `_v2` or `_v3` are older versions of the same Blueprint, from the history of the project.
+Files that end in `_v1`, `_v2` or `_v3` are older versions of the same asset, from the history of the project.
 
 The Apache-2.0 text is in [LICENSE-Apache-2.0.txt](LICENSE-Apache-2.0.txt).
 

@@ -12,20 +12,26 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::names;
+use crate::{material, names, table, widget};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
     "NodePosX", "NodePosY", "NodeWidth", "NodeHeight", "NodeGuid", "NodeComment", "EnabledState",
     "bUserSetEnabledState", "bCommentBubbleVisible", "bCommentBubblePinned", "bCommentBubbleVisible_InDetailsPanel",
     "AdvancedPinDisplay", "ErrorType", "ErrorMsg", "bHasCompilerMessage", "NodeUpgradeMessage",
+    // The pins that are shown are in the list of pins.
+    "ShowPinForProperties",
+    // Graphs inside a node. They know their owner.
+    "BoundGraph", "EditorStateMachineGraph",
 ];
 const ENGINE_EVENTS: &[&str] = &["BeginPlay", "ActorBeginOverlap", "ActorEndOverlap", "AnyDamage", "PointDamage", "RadialDamage"];
+/// What the compiler makes from the animation graphs, and keeps with the class defaults.
+const COMPILED: &[&str] = &["AnimGraphNode_", "AnimBlueprintExtension_", "__"];
 const COMPONENT_NOISE: &[&str] = &["CreationMethod", "UCSSerializationIndex", "bNetAddressable"];
 
-struct Source<'a> {
-    asset: &'a Asset,
-    ctx: Ctx<'a>,
+pub(crate) struct Source<'a> {
+    pub asset: &'a Asset,
+    pub ctx: Ctx<'a>,
 }
 
 pub(crate) const COOKED: &str = "This is a packaged file, which no longer contains its graphs.";
@@ -35,19 +41,42 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
     let options = Options::default();
     let src = Source { asset, ctx: Ctx { pkg, objs: &asset.objects, opts: &options, covered: HashSet::new() } };
 
-    let Some(bp) = asset.objects.iter().find(|o| is_blueprint_class(&o.class) && pkg.outer_of(o.index) == 0) else {
-        let main = asset.objects.iter().find(|o| pkg.exports[o.index as usize - 1].is_asset);
-        return Err(match main {
-            Some(o) => ReadError::new("not_a_blueprint", format!("This asset is a {}, not a Blueprint.", names::readable(&o.class))),
-            None => ReadError::new("not_a_blueprint", "This asset does not contain a Blueprint."),
-        });
-    };
+    let top = |o: &&Object| pkg.outer_of(o.index) == 0;
+    let main = asset
+        .objects
+        .iter()
+        .filter(top)
+        .find(|o| is_blueprint_class(&o.class))
+        .or_else(|| asset.objects.iter().filter(top).find(|o| material::is_material(&o.class) || table::rows(o).is_some()))
+        .ok_or_else(|| {
+            let main = asset.objects.iter().find(|o| pkg.exports[o.index as usize - 1].is_asset);
+            let what = main.map(|o| format!("This asset is a {}.", names::readable(&o.class)));
+            ReadError::new("not_supported", format!("{} Bluediff shows Blueprints, materials and data tables.", what.as_deref().unwrap_or("This is another kind of asset.")))
+        })?;
     if pkg.uses_unversioned_properties() || pkg.is_filter_editor_only() {
         return Err(ReadError::new("cooked", COOKED));
     }
 
     let mut warnings = vec![];
-    let graphs = src.graphs(bp, &mut warnings);
+    let (mut blueprint, mut graphs, mut widgets) = (None, vec![], vec![]);
+    let tables;
+    if is_blueprint_class(&main.class) {
+        graphs = src.graphs(main, &mut warnings);
+        blueprint = Some(src.blueprint(main));
+        widgets = widget::tree(&src, main, &mut warnings);
+        tables = widget::tables(&src, main);
+    } else {
+        // These files hold little else, so everything counts.
+        for o in &asset.objects {
+            warnings.extend(o.errors.iter().map(|e| format!("{}: {e}", src.name(o.index))));
+        }
+        if table::rows(main).is_some() {
+            tables = table::tables(&src, main);
+        } else {
+            graphs = material::graphs(&src, main);
+            tables = material::tables(&src, main);
+        }
+    }
     let v = &pkg.summary.saved_by;
     // Engines built from source can leave the version empty.
     let engine = if v.major == 0 { String::new() } else { format!("{}.{}.{}", v.major, v.minor, v.patch) };
@@ -56,8 +85,12 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         engine,
         newer_than_supported: pkg.ue5() > ue5::LATEST,
         package: pkg.package_path(),
-        blueprint: src.blueprint(bp),
+        name: src.name(main.index),
+        class: main.class.clone(),
+        blueprint,
         graphs,
+        widgets,
+        tables,
         warnings,
     })
 }
@@ -66,7 +99,7 @@ fn is_blueprint_class(class: &str) -> bool {
     class.ends_with("Blueprint")
 }
 
-fn objects(v: Option<&Value>) -> Vec<i32> {
+pub(crate) fn objects(v: Option<&Value>) -> Vec<i32> {
     match v {
         Some(Value::Array(a) | Value::Set(a)) => a.iter().filter_map(|x| x.as_object()).filter(|i| *i > 0).collect(),
         Some(Value::Object(i)) if *i > 0 => vec![*i],
@@ -75,20 +108,56 @@ fn objects(v: Option<&Value>) -> Vec<i32> {
 }
 
 impl<'a> Source<'a> {
-    fn object(&self, index: i32) -> Option<&'a Object> {
+    pub fn object(&self, index: i32) -> Option<&'a Object> {
         self.ctx.obj(index)
     }
 
-    fn name(&self, index: i32) -> String {
+    pub fn name(&self, index: i32) -> String {
         self.ctx.name(index)
     }
 
-    fn value(&self, v: &Value) -> String {
+    /// The object that a setting refers to, when it is in this file.
+    pub fn target_of(&self, o: &Object, property: &str) -> Option<&'a Object> {
+        self.object(o.prop(property)?.as_object()?)
+    }
+
+    pub fn value(&self, v: &Value) -> String {
         match v {
             // Plain text as it is: quotes would only add noise to a table.
             Value::Str(s) | Value::Name(s) => s.clone(),
             Value::Text(t) => t.display(),
             _ => self.ctx.inline(v, usize::MAX / 4).unwrap_or_default(),
+        }
+    }
+
+    /// One entry for each value inside a structure: when one thing changes in a brush, "Brush.TintColor" says what.
+    pub fn flat(&self, properties: &[Property], skip: impl Fn(&str) -> bool) -> Vec<Entry> {
+        let mut out = vec![];
+        for p in properties.iter().filter(|p| !skip(&p.name)) {
+            self.flatten(clean_field_name(&p.display_name()), &p.value, &mut out);
+        }
+        out
+    }
+
+    pub fn flatten(&self, name: String, v: &Value, out: &mut Vec<Entry>) {
+        let has_fields = |v: &Value| v.as_struct().is_some_and(|s| !s.native && !s.fields.is_empty());
+        match v {
+            Value::Struct(s) if has_fields(v) => {
+                for f in &s.fields {
+                    self.flatten(format!("{name}.{}", clean_field_name(&f.display_name())), &f.value, out);
+                }
+            }
+            Value::Array(a) | Value::Set(a) if a.iter().any(has_fields) => {
+                for (i, x) in a.iter().enumerate() {
+                    self.flatten(format!("{name}[{i}]"), x, out);
+                }
+            }
+            Value::Map(m) if m.iter().any(|(_, x)| has_fields(x)) => {
+                for (k, x) in m {
+                    self.flatten(format!("{name}[{}]", self.value(k)), x, out);
+                }
+            }
+            _ => out.push(Entry { name, value: self.value(v) }),
         }
     }
 
@@ -100,7 +169,7 @@ impl<'a> Source<'a> {
             .collect()
     }
 
-    fn text(&self, v: Option<&Value>) -> String {
+    pub fn text(&self, v: Option<&Value>) -> String {
         v.map(|v| self.value(v)).filter(|s| s != "None").unwrap_or_default()
     }
 
@@ -122,7 +191,6 @@ impl<'a> Source<'a> {
         let variable_names: HashSet<&str> = variables.iter().filter_map(|v| v.get("VarName")?.as_str()).collect();
 
         Blueprint {
-            class: bp.class.clone(),
             parent: self.text(bp.prop("ParentClass")),
             interfaces: bp
                 .prop("ImplementedInterfaces")
@@ -135,9 +203,8 @@ impl<'a> Source<'a> {
             variables: variables.iter().map(|v| self.variable(v, default_object)).collect(),
             components: self.components(bp, generated),
             defaults: default_object
-                .map(|d| self.entries(&d.properties, |n| variable_names.contains(n) || n == "UberGraphFrame"))
+                .map(|d| self.entries(&d.properties, |n| variable_names.contains(n) || n == "UberGraphFrame" || COMPILED.iter().any(|c| n.starts_with(c))))
                 .unwrap_or_default(),
-            name,
         }
     }
 
@@ -237,6 +304,15 @@ impl<'a> Source<'a> {
                 found.push((o.index, if collapsed { GraphKind::Collapsed } else { GraphKind::Other }));
             }
         }
+        for (index, kind) in &mut found {
+            *kind = match self.object(*index).map_or("", |g| g.class.as_str()) {
+                "AnimationGraph" => GraphKind::Animation,
+                "AnimationStateMachineGraph" => GraphKind::StateMachine,
+                "AnimationStateGraph" => GraphKind::State,
+                "AnimationTransitionGraph" | "AnimationCustomTransitionGraph" | "AnimationConduitGraph" => GraphKind::Transition,
+                _ => *kind,
+            };
+        }
 
         // Every node gets an ID before any link is written.
         let mut ids: HashMap<i32, String> = HashMap::new();
@@ -314,8 +390,25 @@ impl<'a> Source<'a> {
                 _ => String::new(),
             },
             pins: n.pins().iter().map(|p| self.pin(p)).collect(),
-            properties: self.entries(&n.properties, |name| NODE_NOISE.contains(&name)),
+            properties: self.node_settings(n),
         }
+    }
+
+    fn node_settings(&self, n: &Object) -> Vec<Entry> {
+        if !n.class.starts_with("AnimGraphNode_") {
+            return self.entries(&n.properties, |name| NODE_NOISE.contains(&name));
+        }
+        // What the node does is in one large structure, and the values it takes from variables are in another object.
+        let mut out = self.flat(&n.properties, |name| NODE_NOISE.contains(&name) || name == "Binding");
+        for entry in &mut out {
+            if let Some(name) = entry.name.strip_prefix("Node.") {
+                entry.name = name.to_string();
+            }
+        }
+        if let Some(binding) = self.target_of(n, "Binding") {
+            out.extend(self.flat(&binding.properties, |_| false));
+        }
+        out
     }
 
     fn pin(&self, p: &graph::Pin) -> Pin {
@@ -374,11 +467,17 @@ impl<'a> Source<'a> {
             let parent = s.get("MemberParent").and_then(|v| v.as_object()).filter(|i| *i != 0).map(|i| self.name(i)).unwrap_or_default();
             (self.text(s.get("MemberName")), names::class(&parent).to_string())
         };
+        // Animation nodes keep their settings in a structure.
+        let inner = |name: &str| match n.prop("Node").and_then(|v| v.as_struct()).and_then(|s| s.get(name)) {
+            Some(Value::Object(i)) if *i != 0 => names::class(&self.name(*i)).to_string(),
+            Some(Value::Object(_)) | None => String::new(),
+            v => self.text(v),
+        };
         let on = |parent: &str| if parent.is_empty() { String::new() } else { format!("Target is {}", names::readable(parent)) };
         let plain = |title: String| (title, String::new());
         let short = n.class.strip_prefix("K2Node_").or(n.class.strip_prefix("AnimGraphNode_")).unwrap_or(&n.class);
 
-        match n.class.as_str() {
+        let (title, subtitle) = match n.class.as_str() {
             "K2Node_Event" => {
                 let custom = text("CustomFunctionName");
                 let (name, parent) = member("EventReference");
@@ -433,12 +532,47 @@ impl<'a> Source<'a> {
             "K2Node_Tunnel" => plain(if text("bCanHaveOutputs") == "true" { "Inputs" } else { "Outputs" }.into()),
             "EdGraphNode_Comment" => plain(text("NodeComment")),
             "AnimGraphNode_StateMachine" => (object("EditorStateMachineGraph"), "State Machine".into()),
-            "AnimStateNode" | "AnimStateConduitNode" => (object("BoundGraph"), "State".into()),
+            "AnimStateNode" => (object("BoundGraph"), "State".into()),
+            "AnimStateConduitNode" => (object("BoundGraph"), "Conduit".into()),
+            "AnimStateAliasNode" => (text("StateAliasName"), "State Alias".into()),
+            "AnimStateEntryNode" => plain("Entry".into()),
+            "AnimStateTransitionNode" => {
+                let state = |output: bool| {
+                    let pin = n.pins().iter().find(|p| p.is_output() == output)?;
+                    self.object(pin.linked_to.first()?.node).filter(|o| o.class != n.class).map(|o| self.title(o).0)
+                };
+                match (state(false), state(true)) {
+                    (Some(from), Some(to)) => (format!("{from} to {to}"), "Transition".into()),
+                    _ => plain("Transition".into()),
+                }
+            }
+            "AnimGraphNode_Root" => plain("Output Pose".into()),
+            "AnimGraphNode_StateResult" => plain("Output Animation Pose".into()),
+            "AnimGraphNode_TransitionResult" => plain("Result".into()),
+            "AnimGraphNode_SequencePlayer" => match inner("Sequence") {
+                name if name.is_empty() => plain("Play Animation".into()),
+                name => plain(format!("Play {name}")),
+            },
+            "AnimGraphNode_BlendSpacePlayer" => (inner("BlendSpace"), "Blend Space Player".into()),
+            "AnimGraphNode_SaveCachedPose" => plain(format!("Save cached pose '{}'", text("CacheName"))),
+            "AnimGraphNode_UseCachedPose" => {
+                let saved = self.target_of(n, "SaveCachedPoseNode").map(|o| self.text(o.prop("CacheName"))).unwrap_or_default();
+                plain(format!("Use cached pose '{}'", if saved.is_empty() { text("NameOfCache") } else { saved }))
+            }
+            "AnimGraphNode_Slot" => match inner("SlotName") {
+                name if name.is_empty() => plain("Slot 'DefaultSlot'".into()),
+                name => plain(format!("Slot '{name}'")),
+            },
+            "AnimGraphNode_LinkedInputPose" => plain("Input Pose".into()),
+            "AnimGraphNode_LinkedAnimLayer" => (inner("Layer"), "Linked Anim Layer".into()),
+            "AnimGraphNode_LinkedAnimGraph" => (inner("InstanceClass"), "Linked Anim Graph".into()),
             _ if n.prop("FunctionReference").is_some() => {
                 let (name, parent) = member("FunctionReference");
                 (names::readable(&name), self.target(n, &parent).map(|t| on(&t)).unwrap_or_default())
             }
             _ => plain(names::readable(short)),
-        }
+        };
+        // A node that refers to nothing yet still needs a name.
+        if title.is_empty() && n.class.starts_with("Anim") { (names::readable(short), String::new()) } else { (title, subtitle) }
     }
 }

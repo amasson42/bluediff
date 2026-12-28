@@ -7,7 +7,7 @@ import { readable } from '../diff/names';
 import type { Node, Pin } from '../model';
 
 export type Side = 'before' | 'after' | 'both';
-export type Shape = 'normal' | 'set' | 'bare' | 'compact' | 'knot' | 'comment';
+export type Shape = 'normal' | 'set' | 'bare' | 'compact' | 'knot' | 'comment' | 'state' | 'transition';
 
 export interface Box {
   x: number;
@@ -146,14 +146,44 @@ export function layoutGraph(graph: GraphDiff, side: Side): NodeBox[] {
     const node = side === 'before' ? diff.before : side === 'after' ? diff.after : (diff.after ?? diff.before);
     if (node) out.push(layoutNode(diff, node, side));
   }
+  if (graph.kind === 'stateMachine') placeTransitions(graph, side, out);
   // Comment boxes are behind everything, the largest first.
   const area = (b: NodeBox) => (b.shape === 'comment' ? b.width * b.height : 0);
   return out.sort((a, b) => area(b) - area(a));
 }
 
+/** Radius of the circle of a transition. */
+export const TRANSITION = 11;
+
+/** Like the editor, which ignores the stored place of a transition: it is between its two states, on the side of its direction. */
+function placeTransitions(graph: GraphDiff, side: Side, boxes: NodeBox[]) {
+  const byId = new Map(boxes.map((b) => [b.diff.id, b]));
+  const count = new Map<string, number>();
+  for (const box of boxes) {
+    if (box.shape !== 'transition') continue;
+    const links = graph.links.filter((l) => !(side === 'before' ? l.state === 'added' : l.state === 'removed'));
+    const from = byId.get(links.find((l) => l.to.node === box.diff.id)?.from.node ?? '');
+    const to = byId.get(links.find((l) => l.from.node === box.diff.id)?.to.node ?? '');
+    if (!from || !to) continue;
+    const key = `${from.diff.id} ${to.diff.id}`;
+    const before = count.get(key) ?? 0;
+    count.set(key, before + 1);
+    const [a, b] = [center(from), center(to)];
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    // More than one transition between the same states: next to each other.
+    const aside = 18 + before * 26;
+    box.x = (a.x + b.x) / 2 - ((b.y - a.y) / length) * aside - TRANSITION;
+    box.y = (a.y + b.y) / 2 + ((b.x - a.x) / length) * aside - TRANSITION;
+  }
+}
+
+export const center = (b: Box) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+
 function shapeOf(node: Node): Shape {
   if (node.class === 'EdGraphNode_Comment') return 'comment';
-  if (node.class === 'K2Node_Knot') return 'knot';
+  if (node.class === 'K2Node_Knot' || node.class === 'MaterialExpressionReroute') return 'knot';
+  if (node.class === 'AnimStateTransitionNode') return 'transition';
+  if (/^AnimState(Entry|Conduit|Alias)?Node$/.test(node.class)) return 'state';
   if (node.class === 'K2Node_VariableSet') return 'set';
   if (node.class === 'K2Node_VariableGet' || node.class === 'K2Node_Self') return 'bare';
   if (node.class === 'K2Node_PromotableOperator' || node.class === 'K2Node_CommutativeAssociativeBinaryOperator') return 'compact';
@@ -182,6 +212,19 @@ function layoutNode(diff: NodeDiff, node: Node, side: Side): NodeBox {
     const room = Math.floor((box.height * 0.6 - 12) / (box.fontSize * LINE));
     box.lines = wrap(node.comment || node.title, box.width - 2 * PAD, box.fontSize, Math.max(room, 1));
     box.header = box.lines.length * box.fontSize * LINE + 12;
+    return box;
+  }
+
+  // The states of a state machine have no pins: links go to the box itself.
+  if (shape === 'transition') {
+    box.width = box.height = 2 * TRANSITION;
+    return box;
+  }
+  if (shape === 'state') {
+    box.subtitle = node.class === 'AnimStateNode' ? '' : cut(node.subtitle ?? '', 60);
+    const entry = node.class === 'AnimStateEntryNode';
+    box.width = Math.max(measure(box.title, FONT.title), measure(box.subtitle, FONT.small), entry ? 0 : 60) + 40;
+    box.height = entry ? 32 : box.subtitle ? 52 : 44;
     return box;
   }
 
@@ -288,7 +331,7 @@ function lookOf(pin: Pin, changed: boolean): Look | undefined {
   const value = pin.default ?? '';
   const { category, object = '', container } = pin.type;
   if (category === 'bool' && !container && /^(true|false)$/i.test(value)) return { kind: 'switch', on: /^true$/i.test(value) };
-  if (category === 'struct') {
+  if (category === 'struct' || category === 'material') {
     const color = colorOf(value, object);
     if (color) return { kind: 'color', ...color };
     // Like the editor, which does not write the value of a struct on the node. This keeps the node narrow.
@@ -325,7 +368,8 @@ function valueOf(diff: PinDiff, pin: Pin, linked: boolean, side: Side): ValueBox
   if (side === 'both' && changed) {
     return place([lookOf(before, true)!, { kind: 'text', lines: ['→'] }, lookOf(after, true)!], `${before.default ?? ''} → ${after.default ?? ''}`);
   }
-  if (!changed && (pin.output || linked)) return undefined;
+  // The value of a constant or of a parameter in a material is what comes out of it.
+  if (!changed && (pin.output ? pin.type.category !== 'material' : linked)) return undefined;
   const look = lookOf(pin, changed);
   return look && place([look], pin.default ?? '');
 }

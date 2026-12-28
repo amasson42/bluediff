@@ -1,17 +1,20 @@
-//! Reads an Unreal Engine Blueprint from memory and returns the model that Bluediff compares and draws.
+//! Reads an Unreal Engine asset from memory and returns the model that Bluediff compares and draws.
 
 mod convert;
+mod material;
 pub mod model;
 mod names;
+mod table;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
+mod widget;
 
 use model::Model;
 use rust_uasset::Asset;
 use rust_uasset::errors::ParseError;
 use serde::Serialize;
 
-/// Why a file has no graph to show. `code` is stable; `message` is for people.
+/// Why a file has nothing to show. `code` is stable; `message` is for people.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReadError {
     pub code: &'static str,

@@ -1,4 +1,4 @@
-//! Every public test Blueprint must be read completely. More files can be checked with
+//! Every public test file must be read completely. More files can be checked with
 //! `BLUEDIFF_ASSETS=<folder> cargo test`, without adding them to the repository.
 
 use std::collections::{HashMap, HashSet};
@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use bluediff_parser::model::{GraphKind, Model, Node};
 use bluediff_parser::read;
 use rust_uasset::Asset;
+use rust_uasset::property::Value;
 
 fn assets() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/assets")
@@ -28,7 +29,7 @@ fn files() -> Vec<PathBuf> {
     out
 }
 
-fn blueprints() -> Vec<(String, Vec<u8>, Model)> {
+fn supported() -> Vec<(String, Vec<u8>, Model)> {
     files()
         .into_iter()
         .filter_map(|p| {
@@ -36,7 +37,7 @@ fn blueprints() -> Vec<(String, Vec<u8>, Model)> {
             let data = std::fs::read(&p).unwrap();
             match read(data.clone()) {
                 Ok(m) => Some((name, data, m)),
-                Err(e) if e.code == "not_a_blueprint" => None,
+                Err(e) if e.code == "not_supported" => None,
                 Err(e) => panic!("{name}: {e:?}"),
             }
         })
@@ -53,7 +54,7 @@ fn node<'a>(m: &'a Model, title: &str) -> &'a Node {
 
 #[test]
 fn covers_every_ue5_version() {
-    let versions: HashSet<String> = blueprints().iter().map(|(_, _, m)| m.engine.splitn(3, '.').take(2).collect::<Vec<_>>().join(".")).collect();
+    let versions: HashSet<String> = supported().iter().map(|(_, _, m)| m.engine.splitn(3, '.').take(2).collect::<Vec<_>>().join(".")).collect();
     for minor in 0..=9 {
         assert!(versions.contains(&format!("5.{minor}")), "no Blueprint saved by 5.{minor}");
     }
@@ -64,34 +65,43 @@ fn covers_every_ue5_version() {
 fn every_ue5_version_has_a_real_graph() {
     for minor in 0..=9 {
         let prefix = format!("5.{minor}_");
-        let largest = blueprints().iter().filter(|(name, ..)| name.starts_with(&prefix)).map(|(_, _, m)| nodes(m).count()).max();
+        let largest = supported().iter().filter(|(name, ..)| name.starts_with(&prefix)).map(|(_, _, m)| nodes(m).count()).max();
         assert!(largest >= Some(10), "the largest Blueprint saved by 5.{minor} has {largest:?} nodes");
     }
 }
 
 #[test]
 fn nothing_is_missing_or_half_read() {
-    for (name, data, m) in blueprints() {
+    for (name, data, m) in supported() {
         assert_eq!(m.warnings, Vec::<String>::new(), "{name}");
         assert!(!m.newer_than_supported, "{name}");
         let asset = Asset::from_bytes(data).unwrap();
         let shown: HashSet<&str> = nodes(&m).map(|n| n.name.as_str()).collect();
         for o in &asset.objects {
             let e = &asset.package.exports[o.index as usize - 1];
-            if !(o.class.starts_with("K2Node_") || o.class.starts_with("EdGraphNode_") || o.class.starts_with("AnimGraphNode_")) {
+            let kinds = ["K2Node_", "EdGraphNode_", "AnimGraphNode_", "AnimState", "MaterialExpression"];
+            if !kinds.iter().any(|k| o.class.starts_with(k)) || o.class == "AnimStateMachineTypes" {
                 continue;
             }
             // Graph nodes live in a graph. The compiled class also holds AnimGraphNode structures, but not as exports.
-            assert!(shown.contains(e.object_name.as_str()), "{name}: {} is in no graph", e.object_name);
+            // Materials can keep expressions that nothing uses.
+            let unused = o.class.starts_with("MaterialExpression") && !in_use(&asset, o.index, &shown);
+            assert!(unused || shown.contains(e.object_name.as_str()), "{name}: {} is in no graph", e.object_name);
             assert_eq!(o.errors, Vec::<String>::new(), "{name}: {}", e.object_name);
             assert_eq!(o.undecoded, 0, "{name}: {} ({}) has unread bytes {}", e.object_name, o.class, o.undecoded_preview);
         }
     }
 }
 
+/// Whether an expression that is shown gets a value from this one.
+fn in_use(asset: &Asset, index: i32, shown: &HashSet<&str>) -> bool {
+    let from = |v: &Value| v.as_struct().and_then(|s| s.get("Expression")).and_then(|e| e.as_object()) == Some(index);
+    asset.objects.iter().filter(|o| shown.contains(asset.package.exports[o.index as usize - 1].object_name.as_str())).any(|o| o.properties.iter().any(|p| from(&p.value)))
+}
+
 #[test]
 fn links_are_found_on_both_ends() {
-    for (name, _, m) in blueprints() {
+    for (name, _, m) in supported() {
         for g in &m.graphs {
             let mut links = HashSet::new();
             for n in &g.nodes {
@@ -112,7 +122,7 @@ fn links_are_found_on_both_ends() {
 
 #[test]
 fn ids_are_unique() {
-    for (name, _, m) in blueprints() {
+    for (name, _, m) in supported() {
         let mut seen = HashSet::new();
         for n in nodes(&m) {
             assert!(seen.insert(&n.id), "{name}: {} shares its ID", n.name);
@@ -131,7 +141,7 @@ fn variables_match_what_unreal_copies() {
         let rest = &s[s.find(key).unwrap() + key.len()..];
         rest.trim_start_matches('"').split(['"', ',', ')']).next().unwrap().to_string()
     };
-    let read: HashMap<&str, _> = m.blueprint.variables.iter().map(|v| (v.name.as_str(), v)).collect();
+    let read: HashMap<&str, _> = m.blueprint.as_ref().unwrap().variables.iter().map(|v| (v.name.as_str(), v)).collect();
     let mut count = 0;
     for var in text.split("BPVar(").skip(1) {
         count += 1;
@@ -158,13 +168,13 @@ fn variables_match_what_unreal_copies() {
         };
         assert_eq!(v.r#type, expected, "{name}");
     }
-    assert_eq!((count, m.blueprint.variables.len()), (66, 66));
+    assert_eq!((count, m.blueprint.as_ref().unwrap().variables.len()), (66, 66));
 }
 
 #[test]
 fn default_events() {
     let m = load("5.0_BP_Actor_Simple.uasset");
-    assert_eq!((m.engine.as_str(), m.blueprint.name.as_str(), m.blueprint.parent.as_str()), ("5.0.3", "BP_Actor_Simple", "/Script/Engine.Actor"));
+    assert_eq!((m.engine.as_str(), m.name.as_str(), m.blueprint.as_ref().unwrap().parent.as_str()), ("5.0.3", "BP_Actor_Simple", "/Script/Engine.Actor"));
     assert_eq!(m.graphs[0].kind, GraphKind::Event);
     let begin = node(&m, "Event BeginPlay");
     assert_eq!(begin.enabled_state, "Disabled");
@@ -181,7 +191,7 @@ fn says_why_a_file_has_no_graph() {
     assert_eq!(code(b"hello, I am a text file"), "not_an_asset");
     assert_eq!(code(b"version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 5\n"), "lfs_pointer");
     let mesh = read(std::fs::read(assets().join("5.7_Actor.uasset")).unwrap()).unwrap_err();
-    assert_eq!((mesh.code, mesh.message.as_str()), ("not_a_blueprint", "This asset is a Static Mesh Actor, not a Blueprint."));
+    assert_eq!((mesh.code, mesh.message.as_str()), ("not_supported", "This asset is a Static Mesh Actor. Bluediff shows Blueprints, materials and data tables."));
     let whole = std::fs::read(assets().join("5.2_BP_Enemy.uasset")).unwrap();
     assert_eq!(code(&whole[..2000]), "damaged");
     // Packaged files have zeros in place of the versions.
@@ -241,4 +251,97 @@ fn titles_match_the_editor() {
     ] {
         assert_eq!(node(&m, title).subtitle, subtitle, "{title}");
     }
+}
+
+fn table<'a>(m: &'a Model, title: &str) -> Vec<Vec<&'a str>> {
+    let table = m.tables.iter().find(|t| t.title == title).unwrap_or_else(|| panic!("no table \"{title}\""));
+    assert!(table.rows.iter().all(|r| r.cells.len() == table.columns.len()));
+    table.rows.iter().map(|r| r.cells.iter().map(|c| c.as_str()).collect()).collect()
+}
+
+fn titles<'a>(m: &'a Model, kind: GraphKind) -> Vec<Vec<&'a str>> {
+    m.graphs.iter().filter(|g| g.kind == kind).map(|g| g.nodes.iter().map(|n| n.title.as_str()).collect()).collect()
+}
+
+/// What a pin of this node gets its value from: the titles of the other nodes.
+fn sources<'a>(m: &'a Model, of: &Node, pin: &str) -> Vec<&'a str> {
+    let pin = of.pins.iter().find(|p| !p.output && (p.name == pin || p.label == pin)).unwrap_or_else(|| panic!("no input {pin}"));
+    pin.links.iter().map(|l| nodes(m).find(|n| n.name == l.node).unwrap().title.as_str()).collect()
+}
+
+#[test]
+fn state_machines() {
+    let m = load("5.3_ABP_Boss.uasset");
+    assert_eq!(
+        titles(&m, GraphKind::StateMachine),
+        [[
+            "Entry", "BS_BossMovement", "Ultimate_Roar", "TravelMode_Start", "TravelMode_Fwd", "DoublePain",
+            "BS_BossMovement to Ultimate_Roar", "Ultimate_Roar to TravelMode_Start", "TravelMode_Start to TravelMode_Fwd", "TravelMode_Fwd to DoublePain", "DoublePain to BS_BossMovement",
+        ]]
+    );
+    // Each state and each rule is in the node that shows it.
+    let title_of = |id: &str| nodes(&m).find(|n| n.id == id).unwrap().title.as_str();
+    for g in m.graphs.iter().filter(|g| g.kind == GraphKind::State) {
+        assert_eq!(title_of(g.owner.as_ref().unwrap()), g.name);
+    }
+    let rules: Vec<_> = m.graphs.iter().filter(|g| g.kind == GraphKind::Transition).map(|g| (title_of(g.owner.as_ref().unwrap()), g.nodes[1].title.as_str())).collect();
+    assert_eq!(rules[0], ("BS_BossMovement to Ultimate_Roar", "Get Is Charging"));
+    assert_eq!(rules.len(), 5);
+    assert_eq!(titles(&m, GraphKind::State)[1], ["Output Animation Pose", "Play Ultimate_Roar"]);
+}
+
+#[test]
+fn materials_and_their_functions() {
+    let m = load("5.2_M_Background.uasset");
+    assert_eq!((m.class.as_str(), m.name.as_str(), m.blueprint.is_none()), ("Material", "M_Background", true));
+    let result = nodes(&m).find(|n| n.id == "material").unwrap();
+    assert_eq!(sources(&m, result, "EmissiveColor"), ["Sprite Texture Sampler"]);
+    assert_eq!(sources(&m, node(&m, "Append Vector"), "A"), ["Speed_X"]);
+    assert_eq!(sources(&m, node(&m, "Append Vector"), "B"), ["Speed_Y"]);
+
+    let f = load("5.4_MF_Weather.uasset");
+    assert_eq!(f.class, "MaterialFunction");
+    assert_eq!(f.graphs.len(), 1);
+    assert!(node(&f, "Input Base Color").pins.iter().any(|p| p.output && !p.links.is_empty()));
+    // This file leaves a reroute out of its own list, but uses it.
+    assert!(nodes(&f).any(|n| n.name == "MaterialExpressionReroute_2"));
+    assert!(node(&f, "Output Opacity").pins.iter().any(|p| !p.output && !p.links.is_empty()));
+}
+
+#[test]
+fn material_instances() {
+    let m = load("5.2_MI_Background.uasset");
+    assert_eq!(table(&m, "Parameters"), [["Speed_X", "Scalar", "0.0"], ["Speed_Y", "Scalar", "0.09"], ["RefractionDepthBias", "Scalar", "0.0"]]);
+    assert_eq!(table(&m, "Settings"), [["Parent", "/Game/PixelAdventure/Assets/Materials/M_Background.M_Background"]]);
+}
+
+#[test]
+fn data_tables() {
+    // The structure of the rows is in C++.
+    let m = load("5.7_DT_GameDifficulty.uasset");
+    assert_eq!(m.tables[0].columns, ["Row", "DifficultyTag", "DifficultyLevel", "DisplayName"]);
+    assert_eq!(table(&m, "Rows")[1], ["Normal", "Difficulty.Normal", "1", "Normal Difficulty"]);
+    // The structure of the rows is a Blueprint structure, whose fields have an ID in their name.
+    let m = load("5.4_DT_Weather.uasset");
+    assert_eq!(m.tables[0].columns[..3], ["Row", "WeatherMaterialAlpha", "WeatherMaterialSpecular"]);
+    let row = &table(&m, "Rows")[1];
+    assert_eq!(row[4..], ["FogPriority: 20", "LightPriority: 20", "MieScatteringScale: 1.0\nAtmospherePriority: 20"]);
+}
+
+#[test]
+fn widgets_with_their_bindings_and_animations() {
+    let m = load("5.3_W_MainHud.uasset");
+    let name_of = |id: &str| m.widgets.iter().find(|w| w.id == id).map(|w| w.name.as_str()).unwrap_or_default();
+    let tree: Vec<_> = m.widgets.iter().map(|w| (w.name.as_str(), w.class.as_str(), name_of(&w.parent))).collect();
+    assert_eq!(tree[0], ("CanvasPanel_40", "CanvasPanel", ""));
+    assert_eq!(tree[4], ("CoinImage", "Image", "CoinHorizontalBox"));
+    assert_eq!((tree.len(), m.widgets[4].place.as_str()), (8, "HorizontalBoxSlot"));
+    assert_eq!(table(&m, "Bindings")[0], ["DistanceText", "Text", "GetText"]);
+    let animations = table(&m, "Animations");
+    assert_eq!(animations[0], ["BeatHighScore", "", "Length", "0.95 s"]);
+    assert_eq!(animations[1], ["BeatHighScore", "HighScoreText", "Render Transform, Translation.X", "0 s: 0, cubic"]);
+
+    let m = load("5.5_WBP_HUD.uasset");
+    assert_eq!(table(&m, "View models")[0], ["MVVM_MyGameViewModel", "MVVM_MyGameViewModel", "Resolver"]);
+    assert!(table(&m, "View bindings").contains(&vec!["InGameTimer.Text", "MVVM_MyGameViewModel.InGameTimerSecRemain [OneWayToDestination]"]));
 }

@@ -50,10 +50,10 @@ function show() {
     }));
   }
   const diff = diffModels(loaded.before?.result?.model, loaded.after?.result?.model);
-  const { blueprint } = (diff.after ?? diff.before)!;
+  const model = (diff.after ?? diff.before)!;
   const engines = [...new Set([diff.before?.engine, diff.after?.engine].filter((e) => e !== undefined).map((e) => e || 'unknown version'))];
   results.replaceChildren(
-    el('p', { className: 'summary' }, `${blueprint.name} · ${blueprint.class} · Unreal Engine ${engines.join(' → ')}`),
+    el('p', { className: 'summary' }, `${model.name} · ${model.class} · Unreal Engine ${engines.join(' → ')}`),
     createViewer(diff),
   );
 }

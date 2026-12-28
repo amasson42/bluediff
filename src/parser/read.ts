@@ -14,7 +14,7 @@ export type ReadErrorCode =
   | 'not_an_asset'
   | 'unsupported_version'
   | 'damaged'
-  | 'not_a_blueprint'
+  | 'not_supported'
   | 'cooked'
   // From the page.
   | 'too_large'

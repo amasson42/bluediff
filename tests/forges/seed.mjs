@@ -123,6 +123,8 @@ async function fill(repo, lfs) {
   await put('Content/Old/BP_Deleted.uasset', '5.3_Helm_BP');
   await put('Content/BP_Before.uasset', '5.8_WBP_HomeScreen_v2');
   await put('Content/BP_Moved.uasset', '5.7_WBP_FriendEntry');
+  await put('Content/DT_Difficulty.uasset', '5.7_DT_GameDifficulty_v1');
+  await put('Content/WBP_HUD.uasset', '5.5_WBP_HUD_v1');
   const root = commit('First');
 
   await put('Content/WBP_HomeScreen.uasset', '5.8_WBP_HomeScreen_v3');
@@ -144,7 +146,9 @@ async function fill(repo, lfs) {
   renameSync(join(folder, 'Content/BP_Moved.uasset'), join(folder, 'Content/New/BP_Moved.uasset'));
   commits.moved = commit('Only move a Blueprint');
   await put('Content/SM_Rock.uasset', '5.7_Actor');
-  commits.mesh = commit('Add an asset that is not a Blueprint');
+  await put('Content/DT_Difficulty.uasset', '5.7_DT_GameDifficulty');
+  await put('Content/WBP_HUD.uasset', '5.5_WBP_HUD');
+  commits.mesh = commit('Change other kinds of assets');
   write('README.md', '# Changed\n');
   const head = (commits.text = commit('Change the text'));
   // `compared` has no pull request: with one, Gitea's compare page only shows a link to it.

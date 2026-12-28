@@ -175,7 +175,7 @@ Delete the Bluediff line from `footer.tmpl`, delete the `bluediff` folder, and r
 | No button, and the browser's console shows a 404 for `bluediff.js` | The files are in the wrong folder for this version: see step 2 |
 | "The browser could not download this file" | The forge sends the browser to S3 and the bucket has no rule: see [LFS and S3](#lfs-and-s3) |
 | "This file is stored in LFS, but this repository does not have it" | The file was never sent to this repository. Its author runs `git lfs push --all <remote>` |
-| "This asset is a …, not a Blueprint" | Bluediff only draws Blueprints. The page keeps the forge's own display |
+| "This asset is a …. Bluediff shows Blueprints, materials and data tables." | This kind of asset is not supported. The page keeps the forge's own display |
 
 ## Limits
 

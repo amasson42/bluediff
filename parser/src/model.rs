@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 /// Raise when a field changes meaning or disappears.
-pub const MODEL_VERSION: u32 = 1;
+pub const MODEL_VERSION: u32 = 2;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,8 +14,18 @@ pub struct Model {
     /// True when the file is newer than the versions the parser knows.
     pub newer_than_supported: bool,
     pub package: String,
-    pub blueprint: Blueprint,
+    pub name: String,
+    /// Asset class: "Blueprint", "WidgetBlueprint", "Material", "DataTable"...
+    pub class: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blueprint: Option<Blueprint>,
     pub graphs: Vec<Graph>,
+    /// The tree of a UI widget. Each one comes after its parent, in the order of the file.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub widgets: Vec<Widget>,
+    /// Everything that is best read as rows, besides what `blueprint` holds.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tables: Vec<Table>,
     /// Parts that could not be read, or that disagree with each other.
     pub warnings: Vec<String>,
 }
@@ -23,9 +33,6 @@ pub struct Model {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Blueprint {
-    pub name: String,
-    /// Asset class: "Blueprint", "WidgetBlueprint", "AnimBlueprint"...
-    pub class: String,
     pub parent: String,
     pub interfaces: Vec<String>,
     pub variables: Vec<Variable>,
@@ -59,6 +66,36 @@ pub struct Component {
     pub properties: Vec<Entry>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct Widget {
+    /// Stays the same when the widget gets another name. Older engines do not store it: then it is the name.
+    pub id: String,
+    pub name: String,
+    pub class: String,
+    /// ID of the widget that contains it. Empty for the root.
+    pub parent: String,
+    /// What holds it in its parent, such as "CanvasPanelSlot", or the name of a named slot.
+    pub place: String,
+    /// Settings of the place: position, alignment, padding.
+    pub slot: Vec<Entry>,
+    pub properties: Vec<Entry>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Table {
+    pub title: String,
+    pub columns: Vec<String>,
+    pub rows: Vec<Row>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Row {
+    /// Unique in the table, the same in two versions of the file.
+    pub id: String,
+    /// One for each column. A cell with a structure has one line for each value.
+    pub cells: Vec<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GraphKind {
@@ -68,6 +105,13 @@ pub enum GraphKind {
     Interface,
     Delegate,
     Collapsed,
+    Animation,
+    StateMachine,
+    /// Inside a state of a state machine.
+    State,
+    /// The rule of a transition between two states.
+    Transition,
+    Material,
     Other,
 }
 

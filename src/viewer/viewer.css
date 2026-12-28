@@ -65,6 +65,24 @@ del, ins { text-decoration: none; white-space: pre-wrap; border-radius: 3px; pad
 del { background: color-mix(in srgb, var(--removed) 22%, transparent); text-decoration: line-through; }
 ins { background: color-mix(in srgb, var(--added) 22%, transparent); margin-left: 6px; }
 
+th.added { color: var(--added); } th.removed { color: var(--removed); text-decoration: line-through; }
+td.added { background: color-mix(in srgb, var(--added) 12%, transparent); } td.removed { background: color-mix(in srgb, var(--removed) 12%, transparent); }
+.table table { width: auto; min-width: 100%; } .table td, .table th { max-width: 460px; }
+/* One long value must not push the other rows away. */
+.cell { max-height: 14em; overflow: auto; }
+.swatch { display: inline-block; width: 12px; height: 12px; margin-right: 5px; border: 1px solid var(--quiet); border-radius: 2px; vertical-align: -1px; }
+.more-rows, .open { margin-top: 8px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; } .open { margin-right: 8px; }
+.up { padding: 4px 12px; color: var(--focus); }
+
+/* The widgets */
+.tree { flex: 1; min-height: 0; overflow: auto; padding: 10px 0; } .tree h2 { padding: 0 12px 8px; }
+.widget { display: flex; gap: 6px; width: 100%; padding: 3px 12px; align-items: baseline; border-top: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+.widget:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.widget.added, .widget.removed, .widget.changed, .widget.moved { background: color-mix(in srgb, var(--state) 12%, transparent); }
+.widget[aria-pressed=true] { box-shadow: inset 3px 0 var(--focus); background: color-mix(in srgb, var(--focus) 16%, transparent); }
+.widget .name { font-weight: 600; } .widget.removed .name { text-decoration: line-through; }
+.widget .about { margin-left: auto; color: var(--quiet); font-size: 12px; }
+
 /* The graph */
 text { fill: var(--text); font: 12px system-ui, sans-serif; }
 .body { fill: var(--node); stroke: var(--node-line); }
@@ -73,6 +91,8 @@ text { fill: var(--text); font: 12px system-ui, sans-serif; }
 .subtitle { font-size: 11px; fill: #ffffffd0; }
 .normal { --head: #4b5560; } .event { --head: #9b1c1c; } .call { --head: #1f5f99; } .pure { --head: #2f6f45; } .entry { --head: #6a3d9a; }
 .set .title { text-anchor: middle; fill: var(--text); }
+.state .title, .state .subtitle { text-anchor: middle; fill: var(--text); } .state .subtitle { fill: var(--quiet); }
+.state .body { stroke: var(--quiet); stroke-width: 2; } .transition .body { stroke: var(--quiet); } .arrows { fill: none; stroke: var(--text); stroke-width: 1.5; }
 .node.disabled > :not(.outline, .badge, .badge-text) { opacity: .55; }
 .symbol { font: 600 16px system-ui, sans-serif; text-anchor: middle; fill: var(--quiet); }
 .comment .body { fill: color-mix(in srgb, var(--text) 5%, transparent); stroke: var(--quiet); stroke-opacity: .5; }
@@ -98,6 +118,7 @@ text { fill: var(--text); font: 12px system-ui, sans-serif; }
 
 .added { --state: var(--added); } .removed { --state: var(--removed); } .changed { --state: var(--changed); } .moved { --state: var(--moved); }
 .outline { fill: none; stroke: var(--state); stroke-width: 3; pointer-events: none; }
+.node.same.inside { --state: var(--changed); } .node.same.inside .outline { stroke-width: 2; stroke-dasharray: 3 4; }
 .node.moved .outline { stroke-width: 2; stroke-dasharray: 3 4; } .node.removed .outline { stroke-dasharray: 8 5; }
 .node.added > .body, .node.removed > .body { fill: color-mix(in srgb, var(--state) 10%, var(--node)); }
 .node.comment.added > .body, .node.comment.removed > .body { fill: color-mix(in srgb, var(--state) 7%, transparent); }

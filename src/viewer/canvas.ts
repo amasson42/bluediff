@@ -24,6 +24,9 @@ export class Canvas {
   private fitted = false;
   private firstChange?: string;
 
+  /** The last click, for a double click: what the first one opens can move the node away before the second. */
+  clicked?: { node?: string; time: number };
+
   constructor(private onSelect: (node: string | undefined) => void) {
     this.element.className = 'canvas';
     new ResizeObserver(() => (this.fitted ? this.update() : this.start())).observe(this.element);
@@ -176,6 +179,7 @@ export class Canvas {
       if (!start || e.pointerId !== start.id) return;
       if (!dragged && e.type === 'pointerup' && e.button === 0) {
         this.select(start.node === this.selected ? undefined : start.node);
+        this.clicked = { node: start.node, time: e.timeStamp };
         this.onSelect(this.selected);
       }
       start = undefined;

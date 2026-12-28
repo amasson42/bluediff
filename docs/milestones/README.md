@@ -41,11 +41,13 @@ Not chosen: ueblueprint for the drawing, because it is an editor with no read-on
 
 Checked by running it: the parser, on 261 public Blueprints and on damaged files, and as WebAssembly in Chromium, Firefox and WebKit, on a page with the same script policy as Gitea 28.
 
+Other kinds of assets, on about 300 public files and older versions of them. UI widgets from 5.0 to 5.9, except 5.4. Animation Blueprints from 5.0 to 5.8, except 5.5. Materials, functions and instances from 5.0 to 5.8, except 5.1 and 5.6. Data tables from 5.3 to 5.8, except 5.5.
+
 Checked on real servers, in private repositories: the last release of each Gitea series from 1.19 to 28.5, and Forgejo 1.21, 7, 10, 11, 13, 15, 16 and 17, in Chromium, Firefox and WebKit. LFS on S3, on S3 with `SERVE_DIRECT`, and a forge under a sub-path, on the newest versions only.
 
 Also on real servers: GitLab 16.11 (extension only), 17.1, 18.11 and 19.7, with files in git, in LFS on disk, and on 19.7 in LFS on S3 and under a sub-path. All in Chromium, and 18.11 and the sub-path also in Firefox and WebKit. The extension in Chromium on these and on Gitea and Forgejo, with a shorter test in Firefox. Compare pages on all of these versions, also between a fork and its original.
 
-**Not run yet:** the browser's own permission window, which a test cannot click, Safari itself, and a comparison of nodes and pins with the text that Unreal copies. The drawing was compared with one picture of the editor, of a large event graph, where booleans and one colour are visible.
+**Not run yet:** materials, animation Blueprints and data tables saved by 5.9, for which no public file was found, a comparison of these with pictures of the editor, the browser's own permission window, which a test cannot click, Safari itself, and a comparison of nodes and pins with the text that Unreal copies. The drawing was compared with one picture of the editor, of a large event graph, where booleans and one colour are visible.
 
 ## The earlier plan
 
