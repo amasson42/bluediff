@@ -4,3 +4,5 @@ test-results/
 playwright-report/
 core.*
 docker-compose.override.yml
+/bluediff/
+/release/

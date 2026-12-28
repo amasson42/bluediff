@@ -8,7 +8,7 @@
 #   tests/forges/run.sh gitea/gitea:28.5.0 subpath      forge under /git/, or /gitlab/ for GitLab
 #   tests/forges/run.sh gitlab/gitlab-ce:19.7.0-ce.0    GitLab: needs 4 GB of memory and about 8 minutes
 #
-# Other arguments go to Playwright. Build Bluediff first.
+# Other arguments go to Playwright. Needs dist/ and node_modules/: run tests/run.sh first, or its build part and "npm ci".
 #   EXTENSION=1       with the browser extension in place of the files in the forge, in Chromium. The only way for GitLab before 17.1
 #   EXTENSION=both    one after the other
 #   FIREFOX=1         also a short test of the extension in Firefox
@@ -54,7 +54,7 @@ trap finish EXIT
 if [ "${FORGE_KIND:-}" = gitlab ]; then
   mkdir -p "$stage/bluediff"
   cp -r ../../dist/forge/. "$stage/bluediff/"
-  cp ../../install/gitlab.rb "$stage/gitlab.rb"
+  cp ../../dist/install/gitlab.rb "$stage/gitlab.rb"
   target=/etc/gitlab/
   if [ "$variant" = subpath ]; then
     sed -i 's|/-/bluediff/|/gitlab/-/bluediff/|' "$stage/gitlab.rb"
@@ -74,7 +74,7 @@ else
   case "$FORGE_IMAGE" in *gitea:1.19*|*gitea:1.20*) public=public ;; esac
   mkdir -p "$stage/gitea/$public/bluediff" "$stage/gitea/templates/custom"
   cp -r ../../dist/forge/. "$stage/gitea/$public/bluediff/"
-  cp ../../install/footer.tmpl "$stage/gitea/templates/custom/footer.tmpl"
+  cp ../../dist/install/footer.tmpl "$stage/gitea/templates/custom/footer.tmpl"
   target=/data/
 fi
 chmod -R a+rX "$stage"

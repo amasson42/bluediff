@@ -153,7 +153,7 @@ The download address of a pull request needs the full ID of each version, and th
 **Installing.** The admin copies the files into the forge's custom folder and adds one line to `templates/custom/footer.tmpl`:
 
 ```html
-<script type="module" src="{{AppSubUrl}}/assets/bluediff/bluediff.js?v=0.1.0"></script>
+<script type="module" src="{{AppSubUrl}}/assets/bluediff/bluediff.js?v=f8b37372"></script>
 ```
 
 The steps are in the [install guide](INSTALL.md).

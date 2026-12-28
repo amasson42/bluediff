@@ -8,9 +8,11 @@ services:
     image: ${BLUEDIFF_IMAGE:-ghcr.io/amasson42/bluediff:main}
     user: root
     network_mode: none
-    entrypoint: ["sh", "-c", "rm -rf /files/* && cp -r /usr/share/nginx/html/forge/. /files/"]
+    entrypoint: ["sh", "-c", "rm -rf /files/* && cp -r forge/. /files/ && cp install/footer.tmpl /templates/"]
+    working_dir: /usr/share/nginx/html
     volumes:
       - bluediff:/files
+      - templates:/templates
 
   gitea:
     image: gitea/gitea:28.5.0
@@ -31,7 +33,7 @@ services:
       - gitea:/data
       # The two parts of the install guide: the files, and the line that loads them.
       - bluediff:/data/gitea/public/assets/bluediff:ro
-      - ../../install/footer.tmpl:/data/gitea/templates/custom/footer.tmpl:ro
+      - templates:/data/gitea/templates/custom:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:3000/api/healthz -o /dev/null"]
       interval: 5s
@@ -42,3 +44,4 @@ services:
 volumes:
   gitea:
   bluediff:
+  templates:

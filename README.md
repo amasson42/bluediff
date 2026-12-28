@@ -26,7 +26,14 @@ Then open `http://localhost:8090`. Nothing else has to be installed, and files s
 
 Only the machine itself can open that address. For another address, set `BLUEDIFF_ADDRESS`, or put your reverse proxy settings in `docker-compose.override.yml`, which git ignores. The container listens on port 8080.
 
-**Published image.** On GitHub, [a workflow](.github/workflows/docker.yml) builds this page and publishes it as `ghcr.io/<owner>/<repository>`, for Intel/AMD and ARM: `main` for each push to the main branch, and `latest` with the version number for each tag such as `v0.1.0`.
+## Published versions
+
+[A workflow](.github/workflows/docker.yml) runs the tests on GitHub, and publishes when they pass:
+
+| When | What |
+| --- | --- |
+| Each push to `main` | The Docker image `ghcr.io/amasson42/bluediff:main`, for Intel/AMD and ARM: the page, with the files for a forge and the extension |
+| Each tag such as `v0.1.0` | The same image as `0.1.0`, `0.1` and `latest`, and a [release](https://github.com/amasson42/bluediff/releases) with the forge files and the extension to download. The tests also run in a real Gitea and Forgejo first |
 
 ## Build without Docker
 
@@ -35,19 +42,20 @@ You need Rust with the `wasm32-unknown-unknown` target, and Node 24.
 ```sh
 (cd parser && cargo build --release --lib --target wasm32-unknown-unknown)
 npm install
-npm run build      # writes dist/ (the page), dist/forge/ (the files for a forge) and dist/extension/
+npm run build      # writes dist/ (the page), with forge/ and install/ (for a forge) and extension/ in it
 npm run dev        # or: the page, reloaded on each change
 ```
 
 ## Test
 
 ```sh
-(cd parser && cargo test --release)
-npm run build && npx playwright test
-tests/forges/run.sh gitea/gitea:28.5.0    # in a real forge, needs Docker
+tests/run.sh                              # builds and tests, needs only Docker
+tests/forges/run.sh gitea/gitea:28.5.0    # then, in a real forge
 ```
 
-`run.sh` starts a forge in Docker, fills it with test repositories, runs the tests and removes it. It also takes GitLab images, S3 variants and the extension: see the top of [the script](tests/forges/run.sh).
+`tests/run.sh` covers the parser, the comparison, the page in three browsers, the extension's files and the Docker image. Without Docker: `cargo test --release` in `parser/`, and `npx playwright test` after a build.
+
+`tests/forges/run.sh` starts a forge in Docker, fills it with test repositories, runs the tests and removes it. It also takes GitLab images, S3 variants and the extension: see the top of [the script](tests/forges/run.sh).
 
 ## Folders
 

@@ -49,8 +49,6 @@ docker compose pull bluediff
 docker compose up -d --force-recreate
 ```
 
-If the page still runs the old version, reload it without the cache (Ctrl+Shift+R).
-
 To try your own changes, build the image from the root of the repository with `docker build -t bluediff .`, then start the example with `BLUEDIFF_IMAGE=bluediff`.
 
 ## Use it for real

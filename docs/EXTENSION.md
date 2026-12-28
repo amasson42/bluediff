@@ -4,26 +4,31 @@ The extension shows Blueprint graphs in Gitea, Forgejo and GitLab without any ch
 
 It works in Chrome, Edge and other Chromium browsers from version 126, and in Firefox from version 128. If your forge already has Bluediff, you do not need the extension. With both, only one runs.
 
-## Build it
+## Get it
 
-From a copy of this repository, with Docker:
+**Download** `bluediff-extension.zip` from the [latest release](https://github.com/amasson42/bluediff/releases/latest). The same file is for Chrome, Edge and Firefox. The extension is not in the browsers' stores yet.
+
+**Or build it** with Docker, from a copy of this repository:
 
 ```sh
 docker build --target extension --output dist .
 ```
 
-This writes the folder `dist/extension/` and the same files as `dist/bluediff-extension.zip`. The extension is not in the browsers' stores yet.
+This writes `dist/bluediff-extension.zip`, and the same files in the folder `dist/extension/`.
 
 ## Add it to Chrome or Edge
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and choose the folder `dist/extension/`. Keep the folder: the browser reads it at each start.
+2. Extract the zip file into a folder that you keep: the browser reads it at each start.
+3. Click **Load unpacked** and choose that folder.
+
+**To update it**, replace the content of the folder with the new version, then click the reload arrow of Bluediff in `chrome://extensions`.
 
 ## Add it to Firefox
 
-**To try it:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and choose `dist/bluediff-extension.zip`. Firefox forgets it when it closes.
+**To try it:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and choose `bluediff-extension.zip`. Firefox forgets it when it closes.
 
-**To keep it:** Firefox only keeps extensions signed by Mozilla. Send the zip file to [addons.mozilla.org](https://addons.mozilla.org/developers/) with your own account and choose to distribute it yourself. Mozilla signs it and gives you a file to install. Before you do, put your own ID in `browser_specific_settings` in `extension/manifest.json`.
+**To keep it:** Firefox only keeps extensions signed by Mozilla. Send the zip file to [addons.mozilla.org](https://addons.mozilla.org/developers/) with your own account and choose to distribute it yourself. Mozilla signs it and gives you a file to install. Before you do, put your own ID in `browser_specific_settings` in `extension/manifest.json`, and build it.
 
 ## Turn it on for your forge
 

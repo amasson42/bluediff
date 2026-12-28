@@ -1,14 +1,15 @@
-# Builds the Docker image of the standalone page and publishes it to the GitHub Container Registry.
+# Tests Bluediff, then publishes it. Everything is built and tested in Docker.
 #
-#   push to main         ghcr.io/<owner>/<repository>:main
-#   push of tag v1.2.3   ghcr.io/<owner>/<repository>:1.2.3, :1.2 and :latest
-#   pull request         only builds, publishes nothing
-name: Docker image
+#   pull request         tests, and builds the image without publishing it
+#   push to main         also publishes ghcr.io/<owner>/<repository>:main
+#   push of tag v1.2.3   also tests in real forges, publishes the image as :1.2.3, :1.2 and :latest,
+#                        and adds the forge files and the browser extension to the release v1.2.3
+name: Test and publish
 
 on:
   push:
     branches: [main]
-    tags: ['v*.*.*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
   workflow_dispatch:
 
@@ -20,8 +21,48 @@ concurrency:
   # Never stop in the middle of publishing.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # The Dockerfile takes the version of the extension from it. Empty when there is no tag.
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
 jobs:
+  test:
+    strategy:
+      matrix:
+        part: [parser, page, extension image]
+    name: test (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: tests/run.sh build ${{ matrix.part }}
+
+  # The newest version of each. The older ones and GitLab take too long to run here.
+  forges:
+    if: github.ref_type == 'tag'
+    strategy:
+      matrix:
+        forge: ['gitea/gitea:28.5.0', 'codeberg.org/forgejo/forgejo:17.0.5']
+    name: test in ${{ matrix.forge }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: tests/run.sh build
+      - run: npm ci --no-fund --no-audit
+      - run: tests/forges/run.sh ${{ matrix.forge }}
+        env:
+          EXTENSION: both
+          FIREFOX: 1
+
   image:
+    needs: [test, forges]
+    # The tests in forges only run for a tag. Everything that ran must have passed.
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -58,5 +99,25 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ env.VERSION }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  release:
+    needs: image
+    if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker build --target release --build-arg VERSION --output release .
+      # The release exists already when the tag was made from GitHub's release page.
+      - run: |
+          gh release view "$VERSION" >/dev/null 2>&1 || gh release create "$VERSION" --verify-tag --generate-notes
+          gh release upload "$VERSION" release/* --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
