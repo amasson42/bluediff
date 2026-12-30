@@ -1,5 +1,8 @@
 //! Compares nodes and pins with the text that Unreal itself writes when you copy them with Ctrl+C.
 //! Every `assets/<Blueprint>.txt` or `assets/<Blueprint>.<any name>.txt` that holds such a text is checked.
+//!
+//! Unreal repairs a Blueprint when it opens it, so the text can differ from the file in two ways that are not mistakes:
+//! a hidden pin can be made again, with a new ID and at another place, and a node that uses a missing asset loses its pin types.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -14,7 +17,31 @@ struct Copied {
     x: i64,
     y: i64,
     comment: String,
-    pins: Vec<String>,
+    /// Unreal shows an error on this node.
+    broken: bool,
+    pins: Vec<CopiedPin>,
+}
+
+#[derive(Debug, Default, PartialEq)]
+struct CopiedPin {
+    id: String,
+    hidden: bool,
+    linked: bool,
+    text: String,
+}
+
+impl Copied {
+    /// Everything that people can see, in its order.
+    fn shown(&self) -> Vec<String> {
+        self.pins.iter().filter(|p| !p.hidden).map(|p| format!("{} {}", p.id, p.text)).collect()
+    }
+
+    /// In any order, and without the IDs that nothing uses.
+    fn hidden(&self) -> Vec<String> {
+        let mut pins: Vec<_> = self.pins.iter().filter(|p| p.hidden).map(|p| format!("{} {}", if p.linked { &p.id } else { "" }, p.text)).collect();
+        pins.sort();
+        pins
+    }
 }
 
 /// Notepad and other editors save in several encodings.
@@ -82,14 +109,15 @@ fn object(path: &str) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn describe(id: &str, name: &str, output: bool, category: &str, sub: &str, class: &str, container: &str, default: &str, flags: [bool; 3], mut links: Vec<String>) -> String {
+fn describe(id: &str, name: &str, output: bool, category: &str, sub: &str, class: &str, container: &str, default: &str, flags: [bool; 3], mut links: Vec<String>) -> CopiedPin {
     links.sort();
     let side = if output { "output" } else { "input" };
     let [hidden, advanced, orphaned] = flags;
-    format!("{id} {name:?} {side}, type {category}/{sub}/{class}/{container}, default {default:?}, hidden {hidden}, advanced {advanced}, orphaned {orphaned}, links {links:?}")
+    let text = format!("{name:?} {side}, type {category}/{sub}/{class}/{container}, default {default:?}, hidden {hidden}, advanced {advanced}, orphaned {orphaned}, links {links:?}");
+    CopiedPin { id: id.to_string(), hidden, linked: !links.is_empty(), text }
 }
 
-fn pin_from_text(text: &str) -> String {
+fn pin_from_text(text: &str) -> CopiedPin {
     let f = fields(text);
     let get = |key: &str| f.get(key).copied().map(unquote).unwrap_or_default();
     let is = |key: &str| get(key) == "True";
@@ -105,7 +133,7 @@ fn pin_from_text(text: &str) -> String {
     describe(&get("PinId"), &get("PinName"), get("Direction") == "EGPD_Output", &category, &sub, &class, &container, &default, flags, links)
 }
 
-fn pin_from_file(p: &Pin) -> String {
+fn pin_from_file(p: &Pin) -> CopiedPin {
     // A default that is an object is written with its path.
     let is_path = p.default.starts_with('/') && ["object", "class", "interface"].contains(&p.r#type.category.as_str());
     let default = if is_path { object(&p.default) } else { p.default.clone() };
@@ -115,7 +143,7 @@ fn pin_from_file(p: &Pin) -> String {
 }
 
 fn node_from_file(n: &Node) -> Copied {
-    Copied { id: n.id.clone(), name: n.name.clone(), x: n.x, y: n.y, comment: n.comment.clone(), pins: n.pins.iter().map(pin_from_file).collect() }
+    Copied { id: n.id.clone(), name: n.name.clone(), x: n.x, y: n.y, comment: n.comment.clone(), broken: false, pins: n.pins.iter().map(pin_from_file).collect() }
 }
 
 /// Every object with a node ID. Collapsed nodes hold a graph, with other nodes inside.
@@ -137,6 +165,7 @@ fn nodes_from_text(text: &str) -> Vec<Copied> {
                     "NodePosX" => n.x = value.parse().unwrap(),
                     "NodePosY" => n.y = value.parse().unwrap(),
                     "NodeComment" => n.comment = unquote(value),
+                    "ErrorMsg" => n.broken = true,
                     _ => {}
                 }
             }
@@ -156,10 +185,15 @@ fn differences(model: &Model, text: &[Copied]) -> Vec<String> {
         if (&found.name, found.x, found.y, &found.comment) != (&expected.name, expected.x, expected.y, &expected.comment) {
             out.push(format!("{}\n  Unreal {:?}\n  read   {:?}", expected.name, (&expected.name, expected.x, expected.y, &expected.comment), (&found.name, found.x, found.y, &found.comment)));
         }
-        for i in 0..expected.pins.len().max(found.pins.len()) {
-            let (a, b) = (expected.pins.get(i), found.pins.get(i));
-            if a != b {
-                out.push(format!("{}, pin {i}\n  Unreal {a:?}\n  read   {b:?}", expected.name));
+        if expected.broken {
+            continue;
+        }
+        for (kind, unreal, read) in [("pin", expected.shown(), found.shown()), ("hidden pin", expected.hidden(), found.hidden())] {
+            for i in 0..unreal.len().max(read.len()) {
+                let (a, b) = (unreal.get(i), read.get(i));
+                if a != b {
+                    out.push(format!("{}, {kind} {i}\n  Unreal {a:?}\n  read   {b:?}", expected.name));
+                }
             }
         }
     }
@@ -179,10 +213,13 @@ fn nodes_and_pins_match_what_unreal_copies() {
         let asset = [Some(stem), stem.rsplit_once('.').map(|(name, _)| name)].into_iter().flatten().map(|n| folder.join(format!("{n}.uasset"))).find(|p| p.exists());
         let asset = asset.unwrap_or_else(|| panic!("{stem}.txt: there is no Blueprint with this name"));
         let nodes = nodes_from_text(&text);
-        let pins: usize = nodes.iter().map(|n| n.pins.len()).sum();
+        let pins: usize = nodes.iter().filter(|n| !n.broken).map(|n| n.pins.len()).sum();
         assert!(pins > 0, "{stem}.txt holds no pin");
+        let broken = nodes.iter().filter(|n| n.broken).count();
+        assert!(broken * 20 <= nodes.len(), "{stem}: Unreal shows an error on {broken} nodes. Copy the text from a project that has what this Blueprint uses");
         let model = bluediff_parser::read(std::fs::read(asset).unwrap()).unwrap();
-        println!("{stem}: {} nodes and {pins} pins compared", nodes.len());
+        let all: usize = model.graphs.iter().map(|g| g.nodes.len()).sum();
+        println!("{stem}: {} of {all} nodes and {pins} pins compared, {broken} nodes without their pins", nodes.len());
         problems.extend(differences(&model, &nodes).into_iter().map(|d| format!("{stem}: {d}")));
     }
     assert!(problems.is_empty(), "{} differences\n{}", problems.len(), problems.join("\n"));
@@ -205,9 +242,12 @@ Begin Object Class=/Script/BlueprintGraph.K2Node_VariableGet Name="K2Node_Variab
 End Object
 "#,
     );
-    let pins = vec![
-        "512F8DDD40C26323CE4BA8890F9BCE1D \"Model\" output, type object//AtumNeuralNetwork/, default \"\", hidden false, advanced false, orphaned false, links [\"K2Node_CallFunction_0 1F8F7CDA42D83AAD659CD7A16B81160C\"]".to_string(),
-        "E7BDBC5F4F41193DCC3619A61C8587E7 \"self\" input, type text///array, default \"Hello, (you)\", hidden true, advanced false, orphaned false, links []".to_string(),
+    let pins = [
+        "512F8DDD40C26323CE4BA8890F9BCE1D \"Model\" output, type object//AtumNeuralNetwork/, default \"\", hidden false, advanced false, orphaned false, links [\"K2Node_CallFunction_0 1F8F7CDA42D83AAD659CD7A16B81160C\"]",
+        "E7BDBC5F4F41193DCC3619A61C8587E7 \"self\" input, type text///array, default \"Hello, (you)\", hidden true, advanced false, orphaned false, links []",
     ];
-    assert_eq!(nodes, [Copied { id: "037B536E4406BB97B25B2CA77700258B".into(), name: "K2Node_VariableGet_0".into(), x: 80, y: -80, comment: "One, \"two\"\nthree".into(), pins }]);
+    assert_eq!(nodes.len(), 1);
+    let n = &nodes[0];
+    assert_eq!((n.id.as_str(), n.name.as_str(), n.x, n.y, n.comment.as_str(), n.broken), ("037B536E4406BB97B25B2CA77700258B", "K2Node_VariableGet_0", 80, -80, "One, \"two\"\nthree", false));
+    assert_eq!(n.pins.iter().map(|p| format!("{} {}", p.id, p.text)).collect::<Vec<_>>(), pins);
 }

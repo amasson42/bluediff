@@ -24,6 +24,8 @@ These files come from public projects and keep their own licenses. The number in
 | `5.8_WBP_HomeScreen`, `_v1` to `_v3` | [JeongJongMun/EasySession](https://github.com/JeongJongMun/EasySession) | MIT, Copyright (c) 2026 Langerak |
 | `5.9_WBP_SettingEntry_Slider` | [Elmarath/ModularGameSettings-Example](https://github.com/Elmarath/ModularGameSettings-Example) | MIT, Copyright (c) 2026 Elmarath |
 
+`5.6_WBP_Notification.txt` is what the Unreal editor copies to the clipboard for all the nodes of that Blueprint, so it has the same source and license.
+
 Files that end in `_v1`, `_v2` or `_v3` are older versions of the same asset, from the history of the project.
 
 The Apache-2.0 text is in [LICENSE-Apache-2.0.txt](LICENSE-Apache-2.0.txt).

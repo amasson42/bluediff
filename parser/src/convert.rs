@@ -420,7 +420,7 @@ impl<'a> Source<'a> {
             label: p.friendly_name.as_ref().map(|t| t.display()).unwrap_or_default(),
             output: p.is_output(),
             r#type: PinType {
-                category: t.category.clone(),
+                category: known(&t.category),
                 sub_category: known(&t.sub_category),
                 object: if t.sub_category_object == 0 { String::new() } else { self.asset.package.ref_string(t.sub_category_object) },
                 container: ["", "array", "set", "map"][t.container.min(3) as usize],

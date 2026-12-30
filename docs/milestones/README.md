@@ -49,7 +49,7 @@ Also on real servers: GitLab 16.11 (extension only), 17.1, 18.11 and 19.7, with 
 
 Conflicts in a pull request on all of these versions, in Chromium, and in the three browsers on the newest Gitea.
 
-**Not run yet:** a conflict made by two people in the Unreal editor, materials, animation Blueprints and data tables saved by 5.9, for which no public file was found, a comparison of these with pictures of the editor, the browser's own permission window, which a test cannot click, Safari itself, and a comparison of nodes and pins with the text that Unreal copies. The drawing was compared with one picture of the editor, of a large event graph, where booleans and one colour are visible.
+**Not run yet:** a conflict made by two people in the Unreal editor, materials, animation Blueprints and data tables saved by 5.9, for which no public file was found, a comparison of these with pictures of the editor, the browser's own permission window, which a test cannot click, and Safari itself. The drawing was compared with one picture of the editor, of a large event graph, where booleans and one colour are visible.
 
 ## The earlier plan
 

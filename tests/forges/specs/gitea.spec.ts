@@ -97,7 +97,10 @@ for (const r of [game, lfs]) {
       const changed = await openGraph(page, 'Content/WBP_Notification.uasset');
       await expect(changed.locator('.node.added')).toHaveCount(3);
       // The graph also shows in a file that the reader has folded.
-      await file(page, r.special).locator('.fold-file').click();
+      const fold = file(page, r.special).locator('.fold-file');
+      // Two steps, as in openGraphIn: the graph that is already open would get the click.
+      await fold.scrollIntoViewIfNeeded();
+      await fold.click();
       await expect(file(page, r.special).locator('.diff-file-body').first()).toBeHidden();
       const added = await openGraph(page, r.special);
       await expect(added.locator('.node')).toHaveCount(83);
