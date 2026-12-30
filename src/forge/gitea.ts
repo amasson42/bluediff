@@ -1,6 +1,6 @@
 // Gitea from 1.19, and Forgejo. Only uses what their web pages use, because the API does not accept the browser's login.
 
-import { DownloadError, type Adapter, type ChangedFile, type Versions } from './adapter';
+import { DownloadError, type Adapter, type ChangedFile, type Conflict, type Versions } from './adapter';
 import { decodePath, download, encodePath, notFound, remember } from './download';
 import { parseDiff, type DiffEntry } from './diff-file';
 import { blobId } from './sha1';
@@ -123,7 +123,24 @@ export function gitea(): Adapter | undefined {
     return { before, after };
   };
 
-  return { buttonClass: 'ui basic tiny button', files, versions };
+  if (page.kind !== 'pull' || page.until) return { buttonClass: 'ui basic tiny button', files, versions };
+
+  /** The first tab of the pull request lists the files in conflict, in all versions. The list of commits under it can be long, but it is one page. */
+  const conflicts = async () => {
+    const content = await download(`${repo}/pulls/${page.number}`);
+    const first = new DOMParser().parseFromString((await content?.text()) ?? '', 'text/html');
+    return new Set([...first.querySelectorAll('.merge-section li')].map((line) => line.textContent.trim()));
+  };
+
+  const conflict = async (file: ChangedFile): Promise<Conflict> => {
+    const branch = document.querySelector<HTMLAnchorElement>('#branch_target a[href*="/src/branch/"]');
+    if (!branch) throw notFound();
+    const path = new URL(branch.href).pathname.slice(`${repo}/src/`.length);
+    const [both, target] = await Promise.all([versions(file), stored(repo, `${path}/${encodePath(file.oldPath)}`)]);
+    return { ...both, target: { name: branch.textContent.trim(), file: target }, request: 'Pull request' };
+  };
+
+  return { buttonClass: 'ui basic tiny button', files, versions, conflicts, conflict };
 }
 
 const findEntry = (entries: DiffEntry[], { oldPath, newPath }: { oldPath: string; newPath: string }) => entries.find((e) => e.newPath === newPath && e.oldPath === oldPath);

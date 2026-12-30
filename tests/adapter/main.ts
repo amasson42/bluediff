@@ -7,6 +7,11 @@ const files: Record<string, string> = {
   'raw/before/Content/Changed.uasset': '5.6_WBP_Notification_v1',
   'raw/after/Content/Changed.uasset': '5.6_WBP_Notification',
   'raw/after/Content/Added.uasset': '5.2_BP_Enemy',
+  'raw/before/Content/Both.uasset': '5.8_WBP_HomeScreen_v1',
+  'raw/after/Content/Both.uasset': '5.8_WBP_HomeScreen',
+  'raw/main/Content/Both.uasset': '5.8_WBP_HomeScreen_v3',
+  'raw/before/Content/Gone.uasset': '5.6_WBP_Notification_v1',
+  'raw/after/Content/Gone.uasset': '5.6_WBP_Notification',
 };
 const real = window.fetch;
 window.fetch = (input, init) => {
@@ -16,9 +21,9 @@ window.fetch = (input, init) => {
   return files[path] ? real(`/parser/tests/assets/${files[path]}.uasset`) : Promise.resolve(new Response('', { status: 404 }));
 };
 
-const run = () => start(example(), async (adapter, file, place) => {
+const run = () => start(example(), async (get, place) => {
   const { draw } = await import('../../src/forge/open');
-  place.append(await draw(await adapter.versions(file), pageTheme(), VIEWER_HEIGHT));
+  place.append(await draw(await get(), pageTheme(), VIEWER_HEIGHT));
 });
 run();
 // As when a forge has the script and the browser has the extension: the second one must do nothing.

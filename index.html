@@ -8,10 +8,11 @@
   </head>
   <body>
     <h1>Bluediff</h1>
-    <p>Drop two versions of a Blueprint to compare them, or one to look inside. Files stay in your browser.</p>
+    <p>Drop two versions of a Blueprint to compare them, or one to look inside. For a merge conflict, drop three. Files stay in your browser.</p>
     <div class="files">
-      <label class="slot" data-slot="before"><strong>Before</strong><span id="before-name">No file</span><em>Choose</em><input id="before" type="file" accept=".uasset" multiple /></label>
-      <label class="slot" data-slot="after"><strong>After</strong><span id="after-name">No file</span><em>Choose</em><input id="after" type="file" accept=".uasset" multiple /></label>
+      <label class="slot" data-slot="before"><strong id="before-role">Before</strong><span id="before-name">No file</span><em>Choose</em><input id="before" type="file" accept=".uasset" multiple /></label>
+      <label class="slot" data-slot="after"><strong id="after-role">After</strong><span id="after-name">No file</span><em>Choose</em><input id="after" type="file" accept=".uasset" multiple /></label>
+      <label class="slot" data-slot="other"><strong id="other-role">Other side of a conflict</strong><span id="other-name">No file</span><em>Choose</em><input id="other" type="file" accept=".uasset" multiple /></label>
     </div>
     <p><button id="swap" type="button" hidden>Swap before and after</button> <button id="clear" type="button" hidden>Clear</button></p>
     <main id="results"></main>

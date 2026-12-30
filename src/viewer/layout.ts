@@ -365,6 +365,10 @@ function valueOf(diff: PinDiff, pin: Pin, linked: boolean, side: Side): ValueBox
     });
     return { parts, width, height, full, under: !!pinName(pin) && ['string', 'text', 'name'].includes(pin.type.category) && looks.some((look) => look.kind === 'text') };
   };
+  if (side === 'both' && diff.ours && after && sameValue(diff.ours.default) !== sameValue(after.default)) {
+    const text = (line: string): Look => ({ kind: 'text', lines: [line] });
+    return place([text('◀'), lookOf(diff.ours, true)!, text('▶'), lookOf(after, true)!], `◀ ${diff.ours.default || 'empty'} ▶ ${after.default || 'empty'}`);
+  }
   if (side === 'both' && changed) {
     return place([lookOf(before, true)!, { kind: 'text', lines: ['→'] }, lookOf(after, true)!], `${before.default ?? ''} → ${after.default ?? ''}`);
   }

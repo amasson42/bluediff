@@ -1,6 +1,6 @@
 // Draws one graph as SVG. Text from the file only goes through `textContent`, never HTML.
 
-import type { GraphDiff, LinkDiff, LinkEnd } from '../diff/diff';
+import type { GraphDiff, LinkDiff, LinkEnd, Who } from '../diff/diff';
 import { bounds, center, contentWidth, labelWidth, layoutGraph, LINE, UNDER, VALUE_LINE, VALUE_PAD, type Box, type NodeBox, type PinBox, type Side, type ValueBox } from './layout';
 
 export interface DrawnNode {
@@ -21,6 +21,8 @@ export interface Drawing {
 }
 
 const BADGES: Record<string, string> = { added: '+', removed: '−', changed: '≠', moved: '↔' };
+/** In a comparison of three versions. The arrows point to the side where that version is shown. */
+export const WHO: Record<Who, string> = { ours: '◀', theirs: '▶', both: '=', conflict: '!' };
 const NAMES: Record<string, string> = { added: 'Added', removed: 'Removed', changed: 'Changed', moved: 'Moved' };
 
 export function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number> = {}, ...children: (Node | string)[]): SVGElementTagNameMap[K] {
@@ -57,8 +59,9 @@ function categoryClass(category: string): string {
 
 function drawNode(box: NodeBox): SVGGElement {
   const { x, y, width, height, state, shape } = box;
-  const name = `${box.node.title}${NAMES[state] ? `, ${NAMES[state]}` : ''}`;
-  const g = svg('g', { class: `node ${shape} ${state} ${headerKind(box)} ${box.node.enabledState === 'Disabled' ? 'disabled' : ''} ${box.diff.insideChanged ? 'inside' : ''}`, 'data-node': box.diff.id });
+  const { who, about = NAMES[state] } = box.diff;
+  const name = [box.node.title, about].filter(Boolean).join(', ');
+  const g = svg('g', { class: `node ${shape} ${state} ${headerKind(box)} ${box.node.enabledState === 'Disabled' ? 'disabled' : ''} ${box.diff.insideChanged ? 'inside' : ''} ${byClass(who)}`, 'data-node': box.diff.id });
   g.append(svg('title', {}, box.diff.insideChanged ? `${name}. The graph inside changed` : name));
 
   if (shape === 'knot') {
@@ -91,11 +94,15 @@ function drawNode(box: NodeBox): SVGGElement {
   if (state === 'same' && box.diff.insideChanged) g.append(svg('rect', { class: 'outline', x: x - 2, y: y - 2, width: width + 4, height: height + 4, rx: round + 2 }));
   if (state !== 'same') {
     g.append(svg('rect', { class: 'outline', x: x - 2, y: y - 2, width: width + 4, height: height + 4, rx: round + 2 }));
-    g.append(svg('circle', { class: 'badge', cx: x + width, cy: y, r: 10 }));
-    g.append(svg('text', { class: 'badge-text', x: x + width, y: y + 5 }, BADGES[state] ?? ''));
+    const text = !who ? BADGES[state] ?? '' : who === 'conflict' ? WHO.conflict : `${WHO[who]}${BADGES[state] ?? ''}`;
+    const half = text.length > 1 ? 17 : 10;
+    g.append(svg('rect', { class: 'badge', x: x + width - half, y: y - 10, width: 2 * half, height: 20, rx: 10 }));
+    g.append(svg('text', { class: 'badge-text', x: x + width, y: y + 5 }, text));
   }
   return g;
 }
+
+const byClass = (who: Who | undefined) => (who ? `by-${who}` : '');
 
 function commentLine({ x, y, fontSize }: NodeBox, line: string, i: number): SVGTextElement {
   const text = svg('text', { class: 'title', x: x + 10, y: y + 6 + fontSize * (i * LINE + 1) }, line);
@@ -121,7 +128,7 @@ function drawPin(g: SVGGElement, box: NodeBox, p: PinBox) {
   const corner = out && y < box.y + box.header;
   if (p.diff.state !== 'same' && !corner) {
     const width = Math.min(Math.max(box.width / 2, contentWidth(p) + 28), box.width) - 1;
-    g.append(svg('rect', { class: `pin-mark ${p.diff.state}`, x: out ? box.x + box.width - width - 1 : box.x + 1, y: y - p.height / 2 + 1, width, height: p.height - 2, rx: 3 }));
+    g.append(svg('rect', { class: `pin-mark ${p.diff.state} ${byClass(p.diff.who)}`, x: out ? box.x + box.width - width - 1 : box.x + 1, y: y - p.height / 2 + 1, width, height: p.height - 2, rx: 3 }));
   }
   const linked = pin.links?.length ? 'linked' : '';
   const classes = `pin ${categoryClass(pin.type.category)} ${linked}`;
@@ -151,7 +158,7 @@ function drawValue({ parts, full }: ValueBox, left: number, middle: number): SVG
       g.append(svg('rect', { class: 'color', x, y, width: 14, height, rx: 2, fill: part.color }));
       if (part.text) g.append(svg('text', { x: x + 19, y: y + 11 }, part.text));
     } else {
-      if (part.lines[0] !== '→') g.append(svg('rect', { class: 'field', x, y: y + 0.5, width, height: height - 1, rx: 3 }));
+      if (!/^[→◀▶]$/.test(part.lines[0]!)) g.append(svg('rect', { class: 'field', x, y: y + 0.5, width, height: height - 1, rx: 3 }));
       part.lines.forEach((line, i) => g.append(svg('text', { x: x + VALUE_PAD, y: y + 13 + i * VALUE_LINE }, line)));
     }
   }
@@ -172,7 +179,7 @@ function drawLink(link: LinkDiff, nodes: Map<string, DrawnNode>): DrawnLink | un
   const top = Math.min(from.y, to.y);
   return {
     box: { x: left, y: top, width: Math.max(to.x, from.x + reach) - left, height: Math.abs(to.y - from.y) + 1 },
-    element: svg('path', { class: `link ${link.state} ${categoryClass(link.from.pin.type.category)}`, d }),
+    element: svg('path', { class: `link ${link.state} ${categoryClass(link.from.pin.type.category)} ${byClass(link.who)}`, d }),
   };
 }
 
@@ -187,7 +194,7 @@ function drawArrow(link: LinkDiff, a: NodeBox, b: NodeBox): DrawnLink {
   }
   return {
     box: { x: Math.min(from.x, to.x) - 8, y: Math.min(from.y, to.y) - 8, width: Math.abs(to.x - from.x) + 16, height: Math.abs(to.y - from.y) + 16 },
-    element: svg('path', { class: `link ${link.state} t-exec`, d }),
+    element: svg('path', { class: `link ${link.state} t-exec ${byClass(link.who)}`, d }),
   };
 }
 

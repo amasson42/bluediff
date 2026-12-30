@@ -11,6 +11,7 @@ Git shows a changed `.uasset` as "binary file changed", so Blueprint changes can
 **Goals**
 
 - Show a graph diff for each changed Blueprint, injected in the forge's own pull request and commit pages.
+- Show both sides of a merge conflict, and where they collide.
 - Work with Gitea 1.19 and later, with Forgejo and with GitLab, then with other self-hosted forges.
 - Work whether LFS files are on local disk or on S3.
 - Support Blueprints saved by any Unreal Engine 5 version, without Unreal Engine.
@@ -43,7 +44,7 @@ flowchart LR
   viewer --> page
 ```
 
-1. The script finds the `.uasset` files in the diff page and adds a "Graph" button to each.
+1. The script finds the `.uasset` files in the diff page and adds a "Graph" button to each. The button also opens a file that the forge has folded: Gitea and Forgejo fold a file that was only moved, and give no way to unfold it.
 2. When the user opens one, it downloads the version before and the version after from the forge.
 3. The parser turns each version into a list of graphs, nodes, pins and links.
 4. The diff compares the two, and the viewer draws them in the page.
@@ -113,6 +114,21 @@ Rules:
 - Match table rows by name, and columns by name. A new column is one change, not one for each row. Another order of the columns is not a change.
 - A change in a nested graph marks each node that leads to it.
 
+### Two sides and their common ancestor
+
+Each side is compared with the common ancestor by the rules above, then the changes are sorted: only one side, both sides without a conflict, or in conflict.
+
+A conflict is:
+
+- the same pin, setting, cell or name changed in two ways;
+- two new links on a pin that can only have one, or a new link and a new value on the same pin;
+- a pin, node, widget, row or graph deleted on one side and changed on the other;
+- a graph, widget or variable with the same name added on both sides, when they are not the same.
+
+Not a conflict: the same change on both sides, two different settings of one node or variable, and nodes that were only moved.
+
+The value of a structure is one setting on a node, and one cell in a data table. Two sides that changed different parts of it are shown as a conflict: this asks for one look too many, and never hides one.
+
 ## Viewer
 
 - Two views: side by side with linked zoom and pan, and a single graph with the changes on it.
@@ -129,11 +145,15 @@ Rules:
 - Follows the forge's light or dark theme.
 - A graph of 1,000 nodes stays usable.
 
-**Standalone page.** The same viewer also exists as a page where the user drops one or two files. It is used for development, and lets anyone test private Blueprints without sharing them. It can produce a report with the engine version, node counts and errors, and no names from the project.
+**A conflict.** Three graphs with linked zoom and pan: the target branch, the common ancestor and the pull request. Or a single graph with the changes of both sides. Here a colour and a sign say who made the change: `◀` the target branch, `▶` the pull request, `=` both without a conflict, `!` a conflict. The list starts with the conflicts, and the details of a node have the value of each version. When one side deleted the file, the view shows what the other side changed.
+
+**Standalone page.** The same viewer also exists as a page where the user drops one or two files, or three for a conflict. It is used for development, and lets anyone test private Blueprints without sharing them. It can produce a report with the engine version, node counts and errors, and no names from the project.
 
 ## Forge integration
 
-Everything that depends on a forge is in an adapter with four jobs: find the changed files in the page, find the two versions, download them, and choose where the viewer goes. The [adapter guide](ADAPTERS.md) explains how to write one.
+Everything that depends on a forge is in an adapter with four jobs: find the changed files in the page, find the two versions, download them, and choose where the viewer goes. It can also say which files are in conflict. The [adapter guide](ADAPTERS.md) explains how to write one.
+
+**Conflicts.** The list of changed files of a pull request also holds the files in conflict, so their "Conflict" button is there, next to "Graph". The forge already knows which files collide, so the script asks it instead of comparing files itself. The third version is the newest one of the target branch.
 
 There are two ways to run it, with the same code: files installed in the forge, or a browser extension.
 
@@ -161,6 +181,8 @@ The download address of a pull request needs the full ID of each version, and th
 **First commits of a pull request.** `/files/{commit}` compares with the merge base, which the page does not name. The diff of the whole pull request starts there too, so the script takes the old version from it. A file that is not in that diff is the same at both ends of the pull request, so the script takes it from the last commit. This view exists in Forgejo and in Gitea 1.21 to 1.23.
 
 **Compare pages.** The address only has names, and a branch can move, so the script takes the commits from the page. Gitea, and Forgejo before 13, link to both above the list of commits. Forgejo from 11 has both in the address of "Download diff file". For `a...b`, the first one is the common ancestor, which is what the forge compares. If neither is there, there is no button. When a pull request between the two branches exists, Gitea shows a link to it in place of the files.
+
+**Conflicts.** The first tab of a pull request lists the files in conflict, in every version. The script reads it once, when the page has a changed asset. The target branch is the link in the title of the pull request that has the ID `branch_target`, and `/media/branch/{branch}/{path}` gives its version. The forge names one common ancestor. When there are several, its pages do not say it, so the script cannot either.
 
 **LFS.**
 
@@ -193,6 +215,8 @@ One adapter covers two page designs. The newest versions say in each file's box 
 | Two branches, tags or commits (`/-/compare/`) | The API gives the commits of both names and their common ancestor. The script asks when the files appear, then checks that the new commit is the one the page shows |
 
 **Comparing with a fork.** The API only finds the common ancestor of two commits of the same project. For a fork, the script takes the commits that only the new version has, and those they start from. It uses one of these if the original project has them all and it comes after all the others. If not, it shows a message and no graph.
+
+**Conflicts.** The list of files that the page itself loads says which ones collide, and names the target branch. It names none until GitLab has checked the merge request, a moment after somebody opens it, so the script waits for that. Older versions, such as 16.11 and 17.1, know that there is a conflict but cannot name a binary file. There, the script takes the files that both sides changed and that differ in the end: Git never merges a binary file, so this is the same list. When two branches were merged into each other before, they can have several common ancestors: the script finds it with the API, and a message says that some changes may be on the wrong side.
 
 Every file comes from `/{project}/-/raw/{commit}/{path}`, which sends the real file for LFS, also when only the fork has it.
 
@@ -232,7 +256,7 @@ Added on demand. Each one needs its own adapter, so support for every forge is n
 
 - **Parser:** public Blueprints from every version from 5.0 to 5.9. [uasset-reader-js](https://github.com/blueprintue/uasset-reader-js) (MIT) has one per version, but most are nearly empty. Larger ones come from open-source projects or an empty Unreal project. No private Blueprint is needed.
 - **Reference:** for some of them, the text that Unreal copies with Ctrl+C, which lists the same nodes and pins.
-- **Diff:** pairs of files with known changes.
+- **Diff:** pairs of files with known changes, and sets of three with known conflicts: made on real Blueprints, and three real versions of a public one.
 - **Forges:** browser tests on real servers in Docker, filled with real `git push`es: Gitea 1.19, the last release of each later series and the newest one, and on the oldest supported, long-term and newest Forgejo, and GitLab before and after custom scripts, with both page designs. Each one is tested with the installed files and with the extension.
 - **Storage:** files in git, in LFS on disk, in LFS on S3, and on S3 with `SERVE_DIRECT`.
 - **Browsers:** Chrome, Firefox and Safari. The extension: Chromium, and a shorter test in Firefox.
@@ -250,7 +274,7 @@ Later: the other asset types listed under [Supported assets and versions](#suppo
 
 ## Open questions
 
-- Automatic merge of binary files for known formats with deterministic algorithms, or a way to quickly fix a binary merge conflict. This would change the scope, since merging is a non-goal today.
+- Automatic merge of binary files for known formats with deterministic algorithms, or a way to quickly fix a binary merge conflict. This would change the scope, since merging is a non-goal today: Bluediff shows a conflict, and does not write a file.
 - Integration with Perforce. Its review tool, Swarm (now P4 Code Review), is a web page, so an adapter may be possible. This has not been studied.
 
 ## Changes from the first design

@@ -17,19 +17,20 @@ The parser must be built first: see [the README](../README.md#build-without-dock
 
 ## Write the adapter
 
-Copy the example to `src/forge/`, and add it to [adapters.ts](../src/forge/adapters.ts). It answers four questions, described in [adapter.ts](../src/forge/adapter.ts):
+Copy the example to `src/forge/`, and add it to [adapters.ts](../src/forge/adapters.ts). It answers four questions, and a fifth one that is optional, described in [adapter.ts](../src/forge/adapter.ts):
 
 1. **Is this one of my pages?** Answer `undefined` for any other page, and be strict: the script runs on every page of the site. An address of one forge can look like one of another.
 2. **What do small buttons look like?** `buttonClass` holds the forge's own CSS classes.
 3. **Which files does the page show?** `files()` gives, for each `.uasset`, its box, the place for the button, the place for the graph and the paths. It runs again each time the page changes, so it must be quick and not download anything.
 4. **What are the two versions?** `versions()` downloads them.
+5. **Which files are in conflict?** `conflicts()` gives their paths, as the forge itself says. It is asked once for each page, so one request is fine. `conflict()` downloads the two versions, and the one of the target branch. Without these two, there is no "Conflict" button.
 
 ## Find the right versions
 
 This is the difficult part. A wrong version gives a graph that looks right and is false.
 
 - Compare what the forge compares. For a pull request, that is the last common commit and the head, not the tip of the target branch.
-- Use commits or file IDs, never branch names: a branch can move while the page is open.
+- Use commits or file IDs, never branch names: a branch can move while the page is open. The target branch in a conflict is the exception: its newest version is the one to merge with.
 - Look at how the page itself gets its data. It often has the commits in an attribute.
 
 Cases to handle:

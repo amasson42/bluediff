@@ -43,8 +43,8 @@ export function diffWidgets(before: Widget[] | undefined, after: Widget[] | unde
       if (!single && b && a) {
         item.moved = b.parent !== a.parent || !kept.has(id);
         item.changes = changesOf(b, a);
-        if (b.parent !== a.parent) item.changes.push({ label: 'Parent', before: oldById.get(b.parent)?.name ?? 'none', after: nowById.get(a.parent)?.name ?? 'none' });
-        const onlyMoved = item.changes.every((c) => c.label === 'Parent');
+        if (b.parent !== a.parent) item.changes.push({ key: 'parent', label: 'Parent', before: oldById.get(b.parent)?.name ?? 'none', after: nowById.get(a.parent)?.name ?? 'none' });
+        const onlyMoved = item.changes.every((c) => c.key === 'parent');
         item.state = onlyMoved ? (item.moved ? 'moved' : 'same') : 'changed';
       } else if (!single) item.state = a ? 'added' : 'removed';
       items.push(item);
@@ -56,7 +56,7 @@ export function diffWidgets(before: Widget[] | undefined, after: Widget[] | unde
 }
 
 /** Gives the old widgets the IDs of the new ones. Only names can be compared when one of the engines does not store IDs. */
-function sameIds(before: Widget[], after: Widget[]): Widget[] {
+export function sameIds(before: Widget[], after: Widget[]): Widget[] {
   const ids = new Set(before.map((w) => w.id));
   const now = new Set(after.map((w) => w.id));
   const names = new Map(after.filter((w) => !ids.has(w.id)).map((w) => [w.name, w.id]));
@@ -64,14 +64,14 @@ function sameIds(before: Widget[], after: Widget[]): Widget[] {
   return before.map((w) => ({ ...w, id: newId.get(w.id)!, parent: newId.get(w.parent) ?? w.parent }));
 }
 
-function children(widgets: Widget[]): Map<string, string[]> {
+export function children(widgets: Widget[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const w of widgets) out.set(w.parent, [...(out.get(w.parent) ?? []), w.id]);
   return out;
 }
 
 /** The new children, with each removed one after the widget it was after. Those that are now somewhere else are not here. */
-function merge(before: string[], after: string[], now: Map<string, Widget>): string[] {
+export function merge(before: string[], after: string[], now: { has(id: string): boolean }): string[] {
   const out = [...after];
   before.forEach((id, i) => {
     if (now.has(id)) return;
@@ -99,10 +99,10 @@ function inOrder(before: string[], after: string[]): Set<string> {
 
 function changesOf(before: Widget, after: Widget): Change[] {
   const about = (w: Widget): Entry[] => [{ name: 'Name', value: w.name }, { name: 'Class', value: w.class }];
-  const out = diffEntries(about(before), about(after));
-  if (before.place !== after.place && before.parent === after.parent) out.push({ label: 'Slot', before: before.place, after: after.place });
+  const out = diffEntries(about(before), about(after)).map((c) => ({ ...c, key: `own ${c.key}` }));
+  if (before.place !== after.place && before.parent === after.parent) out.push({ key: 'slot', label: 'Slot', before: before.place, after: after.place });
   // Another kind of slot has other settings: they all change, and the new parent already says why.
-  if (before.place === after.place) out.push(...diffEntries(before.slot, after.slot).map((c) => ({ ...c, label: `Slot, ${c.label}` })));
+  if (before.place === after.place) out.push(...diffEntries(before.slot, after.slot).map((c) => ({ ...c, key: `slot ${c.key}`, label: `Slot, ${c.label}` })));
   out.push(...diffEntries(before.properties, after.properties));
   return out;
 }

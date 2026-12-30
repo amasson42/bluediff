@@ -6,6 +6,10 @@ export interface Adapter {
   files(): ChangedFile[];
   /** Downloads both versions. One is missing for an added or deleted file. */
   versions(file: ChangedFile): Promise<Versions>;
+  /** The paths, in the target branch or in the pull request, that the forge says are in conflict. Asked once for each page with a changed file. */
+  conflicts?(): Promise<Set<string>>;
+  /** Downloads the three versions of a file in conflict. */
+  conflict?(file: ChangedFile): Promise<Conflict>;
 }
 
 export interface ChangedFile {
@@ -22,6 +26,15 @@ export interface ChangedFile {
 export interface Versions {
   before?: Blob;
   after?: Blob;
+}
+
+/** `before` is the common ancestor, and `after` the version of the pull request. */
+export interface Conflict extends Versions {
+  /** The version of the target branch. It has no file when that branch deleted it. */
+  target: { name: string; file?: Blob };
+  /** What this forge calls a pull request. */
+  request: string;
+  note?: string;
 }
 
 /** Why a version cannot be shown. The message is for people. */

@@ -71,11 +71,13 @@ export const test = base.extend<{ errors: string[] }, { chosen: BrowserContext |
   }, { auto: true }],
 });
 
-/** Clicks the button of a file, and gives the place where the graph is drawn. */
-export async function openGraphIn(box: Locator): Promise<Locator | FrameLocator> {
-  const button = box.getByRole('button', { name: 'Graph', exact: true });
+/** Clicks a button of a file, and gives the place where the graph is drawn. */
+export async function openGraphIn(box: Locator, name = 'Graph'): Promise<Locator | FrameLocator> {
+  const button = box.getByRole('button', { name, exact: true });
   // Two steps: right after a scroll, Chromium can send a click to a frame that was there a moment before. Nobody clicks that fast.
   await button.scrollIntoViewIfNeeded();
   await button.click();
-  return extension ? box.frameLocator('.bluediff-frame') : box;
+  // The forge can fold the file, and the graph with it.
+  await expect(box.locator('.bluediff-holder >> visible=true')).toHaveCount(1);
+  return extension ? box.frameLocator('.bluediff-frame >> visible=true') : box;
 }

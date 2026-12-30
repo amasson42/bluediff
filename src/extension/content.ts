@@ -25,8 +25,8 @@ useFallback((address) => {
   }).finally(() => port.disconnect());
 });
 
-start(findAdapter(), async (adapter, file, place) => {
-  const { before, after } = await adapter.versions(file);
+start(findAdapter(), async (get, place) => {
+  const versions = await get();
   const address = chrome.runtime.getURL('view.html');
   const frame = document.createElement('iframe');
   frame.title = 'Blueprint graph';
@@ -39,7 +39,7 @@ start(findAdapter(), async (adapter, file, place) => {
   await loaded;
   const { port1, port2 } = new MessageChannel();
   const reply = new Promise<ViewReply>((resolve) => (port1.onmessage = ({ data }) => resolve(data)));
-  frame.contentWindow!.postMessage({ before, after, theme: pageTheme() }, new URL(address).origin, [port2]);
+  frame.contentWindow!.postMessage({ versions, theme: pageTheme() }, new URL(address).origin, [port2]);
   const { error } = await reply;
   if (error) throw new Error(error);
   frame.style.visibility = '';

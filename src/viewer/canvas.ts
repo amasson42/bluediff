@@ -1,4 +1,4 @@
-// Zoom and pan for one or two drawings that share the same view. Read-only: there is nothing to edit.
+// Zoom and pan for one, two or three drawings that share the same view. Read-only: there is nothing to edit.
 
 import { drawGraph, svg, type Drawing } from './draw';
 import type { GraphDiff } from '../diff/diff';
@@ -32,14 +32,15 @@ export class Canvas {
     new ResizeObserver(() => (this.fitted ? this.update() : this.start())).observe(this.element);
   }
 
-  show(graph: GraphDiff, sides: { side: Side; title: string; missing?: string }[], firstChange?: string) {
+  /** `own` is what a side shows in place of `graph`, with the same IDs. */
+  show(graph: GraphDiff, sides: { side: Side; title: string; missing?: string; own?: GraphDiff }[], firstChange?: string) {
     this.firstChange = firstChange;
-    this.panes = sides.map(({ side, title, missing }) => {
+    this.panes = sides.map(({ side, title, missing, own = graph }) => {
       const layer = svg('g');
       const element = svg('svg', { tabindex: 0, role: 'group', 'aria-label': title || graph.name }, layer);
       const pane: Pane = { element, layer };
       if (!missing) {
-        pane.drawing = drawGraph(graph, side);
+        pane.drawing = drawGraph(own, side);
         layer.append(pane.drawing.root);
       }
       this.listen(pane);
@@ -122,7 +123,9 @@ export class Canvas {
     const target = this.boxOf(id);
     if (target) {
       const { width, height } = this.size();
-      this.view = { zoom, x: width / 2 - (target.x + target.width / 2) * zoom, y: height / 2 - (target.y + Math.min(target.height, height) / 2) * zoom };
+      // Of a node that is wider than its pane, the left side: its title is there.
+      const shown = Math.min(target.width, width / zoom - 40);
+      this.view = { zoom, x: width / 2 - (target.x + shown / 2) * zoom, y: height / 2 - (target.y + Math.min(target.height, height) / 2) * zoom };
       this.update();
     }
   }

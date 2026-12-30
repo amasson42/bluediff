@@ -6,10 +6,12 @@ test.use({ baseURL: 'http://localhost:4174' });
 const box = (page: Page, path: string) => page.locator(`[data-file="${path}"]`);
 const graph = (page: Page, path: string) => box(page, path).getByRole('button', { name: 'Graph', exact: true });
 
+const buttons = (page: Page) => page.locator('.bluediff-button', { hasText: 'Graph' });
+
 test.beforeEach(({ page }) => page.goto('/tests/adapter/'));
 
 test('adds one button per asset, and opens the graph', async ({ page }) => {
-  await expect(page.locator('.bluediff-button')).toHaveCount(3);
+  await expect(buttons(page)).toHaveCount(5);
   await graph(page, 'Content/Changed.uasset').click();
   await expect(box(page, 'Content/Changed.uasset').locator('.node.added')).toHaveCount(3);
   await expect(box(page, 'Content/Changed.uasset').getByText('Binary file')).toBeHidden();
@@ -26,6 +28,45 @@ test('says why a file has no graph, once', async ({ page }) => {
   }
 });
 
+test('opens a file that the forge folds, and folds it again', async ({ page }) => {
+  await page.addStyleTag({ content: '[data-folded] .content { display: none; }' });
+  await page.locator('.change').evaluateAll((all) => all.forEach((e) => ((e as HTMLElement).dataset.folded = 'true')));
+  const changed = box(page, 'Content/Changed.uasset');
+  await graph(page, 'Content/Changed.uasset').click();
+  await expect(changed.locator('.pane').first()).toBeVisible();
+  await changed.getByRole('button', { name: 'Hide graph' }).click();
+  await expect(changed.locator('.content')).toBeHidden();
+
+  await graph(page, 'Content/Broken.uasset').click();
+  await expect(graph(page, 'Content/Broken.uasset')).toBeVisible();
+  await expect(box(page, 'Content/Broken.uasset').getByRole('status')).toBeVisible();
+});
+
+test('a file in conflict has a second button, with the three versions', async ({ page }) => {
+  await expect(page.locator('.bluediff-button', { hasText: 'Conflict' })).toHaveCount(2);
+  const both = box(page, 'Content/Both.uasset');
+  await both.getByRole('button', { name: 'Conflict' }).click();
+  await expect(both.locator('.pane')).toHaveCount(3);
+  await expect(both.locator('.pane-title')).toHaveText(['◀ main', 'Common ancestor', 'Pull request ▶']);
+  await expect(both.getByRole('heading', { name: 'Conflicts (1)' })).toBeVisible();
+  await expect(both.getByText('Binary file')).toBeHidden();
+
+  // One view at a time, and each keeps its place.
+  await graph(page, 'Content/Both.uasset').click();
+  await expect(both.locator('.pane:visible')).toHaveCount(2);
+  await expect(both.getByRole('button', { name: 'Conflict', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await both.getByRole('button', { name: 'Conflict', exact: true }).click();
+  await expect(both.locator('.pane:visible')).toHaveCount(3);
+  await both.getByRole('button', { name: 'Hide conflict' }).click();
+  await expect(both.locator('.pane:visible')).toHaveCount(0);
+  await expect(both.getByText('Binary file')).toBeVisible();
+
+  const gone = box(page, 'Content/Gone.uasset');
+  await gone.getByRole('button', { name: 'Conflict' }).click();
+  await expect(gone.locator('.note')).toHaveText('Conflict: "main" deletes this file, and "Pull request" changes it. These are the changes that would be lost.');
+  await expect(gone.locator('.pane')).toHaveCount(2);
+});
+
 test('follows a page that changes', async ({ page }) => {
   await graph(page, 'Content/Changed.uasset').click();
   await expect(page.locator('.bluediff .pane')).toHaveCount(2);
@@ -36,7 +77,7 @@ test('follows a page that changes', async ({ page }) => {
     first!.querySelector('b')!.textContent = 'Content/Added.uasset';
   });
   await expect(page.locator('.bluediff')).toHaveCount(0);
-  await expect(page.locator('.bluediff-button')).toHaveCount(3);
+  await expect(buttons(page)).toHaveCount(5);
   const reused = page.locator('.change').first();
   await expect(reused.getByText('Binary file')).toBeVisible();
   await reused.getByRole('button', { name: 'Graph', exact: true }).click();
@@ -53,7 +94,7 @@ test('follows a page that changes', async ({ page }) => {
 
   // The page draws the top of a box again, without our button.
   await page.evaluate(() => document.querySelectorAll('.tools')[1]!.replaceChildren());
-  await expect(page.locator('.bluediff-button')).toHaveCount(2);
+  await expect(buttons(page)).toHaveCount(4);
 
   // A file that comes later.
   await page.evaluate(() => {
@@ -62,5 +103,5 @@ test('follows a page that changes', async ({ page }) => {
     copy.querySelector('.tools')!.replaceChildren();
     document.body.append(copy);
   });
-  await expect(page.locator('.bluediff-button')).toHaveCount(3);
+  await expect(buttons(page)).toHaveCount(5);
 });

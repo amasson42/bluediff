@@ -119,6 +119,36 @@ for (const r of [game, lfs]) {
     });
   });
 
+  test(`a merge request with a conflict, ${kind}`, async ({ page }) => {
+    test.skip(r === lfs && noLfs);
+    await page.goto(request(r.repo, r.conflict.pull));
+    const button = (path: string) => file(page, path).getByRole('button', { name: 'Conflict', exact: true });
+    await expect(button(homeScreen)).toHaveCount(1);
+    // Before any graph is open: GitLab removes the files that are far from what the window shows.
+    // The same change on both sides, and a change on one side only.
+    for (const path of ['Content/WBP_HUD.uasset', notification]) {
+      await expect(file(page, path).locator('.bluediff-button')).toHaveCount(1);
+      await expect(button(path)).toHaveCount(0);
+    }
+    const both = await openGraphIn(file(page, homeScreen), 'Conflict');
+    await expect(both.locator('.pane-title')).toHaveText(['◀ trunk', 'Common ancestor', 'Merge request ▶']);
+    await expect(both.locator('.lists h2').first()).toHaveText('Conflicts (1)');
+    await expect(both.locator('.pane').first().locator('.node.by-conflict')).toHaveCount(1);
+    await expect(both.locator('.note')).toHaveCount(1);
+    const gone = await openGraphIn(file(page, 'Content/DT_Difficulty.uasset'), 'Conflict');
+    await expect(gone.locator('.note')).toContainText('"trunk" deletes this file');
+    await expect(gone.locator('tr.removed')).toContainText('Vanilla Difficulty');
+    await expect((await openGraph(page, homeScreen)).locator('.pane:visible')).toHaveCount(2);
+  });
+
+  test(`a conflict with several common ancestors, ${kind}`, async ({ page }) => {
+    test.skip(r === lfs && noLfs);
+    await page.goto(request(r.repo, r.conflict.crossed));
+    const crossed = await openGraphIn(file(page, homeScreen), 'Conflict');
+    await expect(crossed.locator('.pane')).toHaveCount(3);
+    await expect(crossed.locator('.note').first()).toContainText('several common ancestors');
+  });
+
   test.describe(`a compare page, ${kind}`, () => {
     test.skip(r === lfs && noLfs);
     test('only incoming changes', async ({ page }) => {
@@ -158,7 +188,12 @@ test('a compare page between a fork and its original', async ({ page }) => {
     await expect(box.locator('.pane'), range).toHaveCount(2);
     await expect(box.locator('.node.changed'), range).not.toHaveCount(0);
   }
-  // The original has moved on since: the fork does not have this commit.
+});
+
+test('a compare page between a fork and its original, which has moved on since', async ({ page }) => {
+  test.skip(noLfs);
+  const { id } = await (await page.request.get(`api/v4/projects/${encodeURIComponent(fork.repo)}`)).json();
+  // The fork does not have this commit.
   await page.goto(`bob/lfs/-/compare/ahead...from-fork?from_project_id=${id}`);
   await expect((await openGraph(page, homeScreen)).locator('.node.changed')).not.toHaveCount(0);
   await expect(file(page, notification)).toHaveCount(0);
@@ -172,6 +207,14 @@ test('a merge request from a fork, whose LFS files are in the fork', async ({ pa
   const box = await openGraph(page, 'Content/WBP_HomeScreen.uasset');
   await expect(box.locator('.pane')).toHaveCount(2);
   await expect(box.locator('.node.changed')).not.toHaveCount(0);
+});
+
+test('a conflict in a merge request from a fork, whose LFS files are in the fork', async ({ page }) => {
+  test.skip(noLfs);
+  await page.goto(request(fork.repo, fork.conflict));
+  const box = await openGraphIn(file(page, homeScreen), 'Conflict');
+  await expect(box.locator('.pane-title')).toHaveText(['◀ trunk', 'Common ancestor', 'Merge request ▶']);
+  await expect(box.locator('.lists h2').first()).toHaveText('Conflicts (1)');
 });
 
 test('LFS file missing, then found on a second try', async ({ page }) => {

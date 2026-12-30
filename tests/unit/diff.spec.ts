@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { diffModels, type GraphDiff, type ModelDiff, type NodeDiff } from '../../src/diff/diff';
+import { diffModels, type Change, type GraphDiff, type ModelDiff, type NodeDiff } from '../../src/diff/diff';
 import { readable } from '../../src/diff/names';
 import type { Model } from '../../src/model';
 import { load } from './models';
@@ -16,6 +16,8 @@ function edited(edit: (m: Model) => void): ModelDiff {
   edit(after);
   return diffModels(load('5.2_BP_Enemy'), after);
 }
+/** What people read of each change. */
+const lines = (changes: Change[]) => changes.map(({ key: _, ...line }) => line);
 const find = (m: Model, text: string) => m.graphs.flatMap((g) => g.nodes).find((n) => n.title === text)!;
 
 test('a file compared with itself has no change', () => {
@@ -43,7 +45,7 @@ test('finds a changed default value', () => {
   });
   const changed = d.graphs.flatMap((g) => g.nodes).filter((n) => n.state !== 'same');
   expect(changed).toHaveLength(1);
-  expect(changed[0]!.changes).toEqual([{ label: `Default of ${name}`, before: expect.anything(), after: '42.0' }]);
+  expect(lines(changed[0]!.changes)).toEqual([{ label: `Default of ${name}`, before: expect.anything(), after: '42.0' }]);
 });
 
 test('finds a removed link, a removed node and a new comment text', () => {
@@ -62,7 +64,7 @@ test('finds a removed link, a removed node and a new comment text', () => {
   expect(gone.graphs.flatMap(states)).toEqual(['removed Direção do movemento atual']);
 
   const comment = edited((m) => (find(m, 'Direção do movemento atual').comment = 'Direction'));
-  expect(comment.graphs.flatMap((g) => g.nodes).flatMap((n) => n.changes)).toEqual([
+  expect(lines(comment.graphs.flatMap((g) => g.nodes).flatMap((n) => n.changes))).toEqual([
     { label: 'Comment', before: 'Direção do movemento atual', after: 'Direction' },
   ]);
 });
@@ -136,7 +138,7 @@ test('"stop sending a password from matchmaking"', () => {
   const d = diffModels(load('5.8_WBP_HomeScreen_v1'), load('5.8_WBP_HomeScreen_v2'));
   // The project makes its comment boxes again each time: they must not hide the real change.
   expect(d.graphs.flatMap((g) => g.nodes).filter((n) => n.state === 'added' || n.state === 'removed')).toEqual([]);
-  expect(node(graph(d, 'EventGraph'), 'Make Easy Matchmaking Params').changes).toEqual([{ label: 'Pin removed', before: 'Join Password' }]);
+  expect(lines(node(graph(d, 'EventGraph'), 'Make Easy Matchmaking Params').changes)).toEqual([{ label: 'Pin removed', before: 'Join Password' }]);
 });
 
 test('"lay out the example widget graphs with the corrected node heights"', () => {
@@ -168,7 +170,7 @@ function hud(edit: (list: NonNullable<Model['widgets']>, find: (name: string) =>
 test('widgets: a new name, a new setting and a new place are changes of the same widget', () => {
   const renamed = hud((_, find) => (find('CoinText').name = 'Coins'));
   expect(widgets(renamed)).toEqual(['changed Coins']);
-  expect(renamed.tree!.items.find((w) => w.state === 'changed')!.changes).toEqual([{ label: 'Name', before: 'CoinText', after: 'Coins' }]);
+  expect(lines(renamed.tree!.items.find((w) => w.state === 'changed')!.changes)).toEqual([{ label: 'Name', before: 'CoinText', after: 'Coins' }]);
 
   const set = hud((_, find) => (find('CoinText').properties[0]!.value = 'other'));
   expect(widgets(set)).toEqual(['changed CoinText']);
@@ -178,7 +180,7 @@ test('widgets: a new name, a new setting and a new place are changes of the same
   expect(widgets(order)).toEqual(['moved PauseButton']);
   const parent = hud((_, find) => (find('CoinText').parent = find('CanvasPanel_40').id));
   expect(widgets(parent)).toEqual(['moved CoinText']);
-  expect(parent.tree!.items.find((w) => w.state === 'moved')!.changes).toEqual([{ label: 'Parent', before: 'CoinHorizontalBox', after: 'CanvasPanel_40' }]);
+  expect(lines(parent.tree!.items.find((w) => w.state === 'moved')!.changes)).toEqual([{ label: 'Parent', before: 'CoinHorizontalBox', after: 'CanvasPanel_40' }]);
 });
 
 test('widgets: a removed one stays where it was, and engines without IDs are compared by name', () => {
@@ -233,7 +235,7 @@ test('widgets: removed power-ups in a real project', () => {
     ['removed', 'PowerUp_Fire_Percent.Value'], ['removed', 'PowerUp_Bomb_Percent.Value'], ['removed', 'PowerUp_Skate_Percent.Value'],
   ]);
   const button = d.tree!.items.find((w) => w.after?.name === 'RestartButton')!;
-  expect(button.changes).toContainEqual({ label: 'Widget Style, Hovered, Image Size', before: '(X=512.0, Y=512.0)', after: '(X=100.0, Y=95.0)' });
+  expect(lines(button.changes)).toContainEqual({ label: 'Widget Style, Hovered, Image Size', before: '(X=512.0, Y=512.0)', after: '(X=100.0, Y=95.0)' });
 });
 
 test('material instances and data tables in a real project', () => {

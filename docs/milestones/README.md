@@ -47,7 +47,9 @@ Checked on real servers, in private repositories: the last release of each Gitea
 
 Also on real servers: GitLab 16.11 (extension only), 17.1, 18.11 and 19.7, with files in git, in LFS on disk, and on 19.7 in LFS on S3 and under a sub-path. All in Chromium, and 18.11 and the sub-path also in Firefox and WebKit. The extension in Chromium on these and on Gitea and Forgejo, with a shorter test in Firefox. Compare pages on all of these versions, also between a fork and its original.
 
-**Not run yet:** materials, animation Blueprints and data tables saved by 5.9, for which no public file was found, a comparison of these with pictures of the editor, the browser's own permission window, which a test cannot click, Safari itself, and a comparison of nodes and pins with the text that Unreal copies. The drawing was compared with one picture of the editor, of a large event graph, where booleans and one colour are visible.
+Conflicts in a pull request on all of these versions, in Chromium, and in the three browsers on the newest Gitea.
+
+**Not run yet:** a conflict made by two people in the Unreal editor, materials, animation Blueprints and data tables saved by 5.9, for which no public file was found, a comparison of these with pictures of the editor, the browser's own permission window, which a test cannot click, Safari itself, and a comparison of nodes and pins with the text that Unreal copies. The drawing was compared with one picture of the editor, of a large event graph, where booleans and one colour are visible.
 
 ## The earlier plan
 

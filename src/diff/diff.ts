@@ -4,6 +4,8 @@ import type { Component, Entry, Graph, Model, Node, Pin, Table, Variable } from 
 import { readable } from './names';
 import { diffWidgets, type TreeDiff } from './tree';
 
+/** In a comparison of three versions: which side made a change. `both` is without a conflict: the same change, or other parts of the same thing. */
+export type Who = 'ours' | 'theirs' | 'both' | 'conflict';
 export type State = 'added' | 'removed' | 'changed' | 'moved' | 'same';
 
 export interface ModelDiff {
@@ -42,6 +44,9 @@ export interface NodeDiff {
   changes: Change[];
   /** Keys of the graphs inside this node: a collapsed graph, a state, the rule of a transition. */
   inside: string[];
+  who?: Who;
+  /** For people, with `who`: "changed in main". */
+  about?: string;
   /** True when one of them, or a graph further inside, is not the same. */
   insideChanged: boolean;
 }
@@ -50,10 +55,15 @@ export interface PinDiff {
   state: 'added' | 'removed' | 'changed' | 'same';
   before?: Pin;
   after?: Pin;
+  who?: Who;
+  /** In a conflict, the pin on our side. `after` is then theirs. */
+  ours?: Pin;
 }
 
 /** One line for people: "label: before → after". */
 export interface Change {
+  /** Says what changed, for two changes of the same version to be compared. Unique in its node or widget. */
+  key: string;
   label: string;
   before?: string;
   after?: string;
@@ -67,6 +77,7 @@ export interface LinkEnd {
 
 export interface LinkDiff {
   state: 'added' | 'removed' | 'same';
+  who?: Who;
   from: LinkEnd;
   to: LinkEnd;
 }
@@ -83,6 +94,7 @@ export interface ColumnDiff {
 }
 
 export interface RowDiff {
+  id: string;
   state: 'added' | 'removed' | 'changed' | 'same';
   cells: { before?: string; after?: string }[];
 }
@@ -114,7 +126,7 @@ export function diffModels(before: Model | undefined, after: Model | undefined):
 }
 
 /** Tells each node which graphs are inside it. */
-function linkNested(graphs: GraphDiff[]) {
+export function linkNested(graphs: GraphDiff[]) {
   const nodes = new Map(graphs.flatMap((g) => g.nodes.map((node) => [node.id, { node, graph: g }] as const)));
   for (const graph of graphs) {
     const owners = new Set([graph.before?.owner, graph.after?.owner]);
@@ -133,7 +145,7 @@ function linkNested(graphs: GraphDiff[]) {
 }
 
 /** Graphs by name. A nested graph is only unique inside its node, and some names repeat. */
-function graphKeys(model: Model | undefined): Map<string, Graph> {
+export function graphKeys(model: Model | undefined): Map<string, Graph> {
   const out = new Map<string, Graph>();
   for (const graph of model?.graphs ?? []) {
     const base = graph.owner ? `${graph.owner}/${graph.name}` : graph.name;
@@ -153,7 +165,7 @@ export function pair<T>(before: Map<string, T>, after: Map<string, T>): [string,
 
 const byId = <T extends { id: string }>(list: T[] | undefined) => new Map((list ?? []).map((x) => [x.id, x]));
 
-function diffGraph(key: string, before: Graph | undefined, after: Graph | undefined, single: boolean, old: Model | undefined, now: Model): GraphDiff {
+export function diffGraph(key: string, before: Graph | undefined, after: Graph | undefined, single: boolean, old: Model | undefined, now: Model): GraphDiff {
   const graph = (after ?? before)!;
   const links = diffLinks(before, after, single);
   const linked = new Set(links.filter((l) => l.state !== 'same').flatMap((l) => [l.from.node, l.to.node]));
@@ -171,7 +183,7 @@ function diffGraph(key: string, before: Graph | undefined, after: Graph | undefi
 }
 
 /** Nodes by ID. A comment box that was made again has a new ID: its text and closest position find it. */
-function pairNodes(before: Graph | undefined, after: Graph | undefined) {
+export function pairNodes(before: Graph | undefined, after: Graph | undefined) {
   const old = byId(before?.nodes);
   const now = byId(after?.nodes);
   const isComment = (n: Node) => n.class === 'EdGraphNode_Comment';
@@ -188,14 +200,14 @@ function pairNodes(before: Graph | undefined, after: Graph | undefined) {
   return pair(old, now);
 }
 
-function diffNode(id: string, before: Node | undefined, after: Node | undefined, single: boolean, linksChanged: boolean): NodeDiff {
+export function diffNode(id: string, before: Node | undefined, after: Node | undefined, single: boolean, linksChanged: boolean): NodeDiff {
   const pins = diffPins(before, after, single);
   if (single || !before || !after) {
     return { id, state: single ? 'same' : after ? 'added' : 'removed', moved: false, before, after, pins, changes: [], inside: [], insideChanged: false };
   }
   const changes: Change[] = [];
   const compare = (label: string, b = '', a = '') => {
-    if (b !== a) changes.push({ label, before: b, after: a });
+    if (b !== a) changes.push({ key: label, label, before: b, after: a });
   };
   const free = after.class === 'AnimStateTransitionNode';
   compare('Comment', before.comment, after.comment);
@@ -215,7 +227,7 @@ function diffNode(id: string, before: Node | undefined, after: Node | undefined,
 export function diffEntries(before: Entry[], after: Entry[]): Change[] {
   return pair(entryMap(before), entryMap(after))
     .filter(([, b = '', a = '']) => sameValue(b) !== sameValue(a))
-    .map(([name, b = '', a = '']) => ({ label: settingName(name), before: b, after: a }));
+    .map(([name, b = '', a = '']) => ({ key: `setting ${name}`, label: settingName(name), before: b, after: a }));
 }
 
 /** "Brush.bIsSet" becomes "Brush, Is Set". */
@@ -226,7 +238,7 @@ function entryMap(entries: Entry[]): Map<string, string> {
 }
 
 /** Pins by ID, then by name and side: the editor sometimes gives a pin a new ID. */
-function matchPins(before: Pin[], after: Pin[]): Map<Pin, Pin> {
+export function matchPins(before: Pin[], after: Pin[]): Map<Pin, Pin> {
   const out = new Map<Pin, Pin>();
   const ids = byId(before);
   const used = new Set<Pin>();
@@ -262,21 +274,24 @@ function diffPins(before: Node | undefined, after: Node | undefined, single: boo
 function pinChanges({ before, after }: PinDiff): Change[] {
   const pin = (after ?? before)!;
   const name = pinName(pin);
-  if (!before || !after) return [{ label: `${pin.hidden ? 'Hidden pin' : 'Pin'} ${after ? 'added' : 'removed'}`, [after ? 'after' : 'before']: name }];
+  const key = pinKey((before ?? pin).id);
+  if (!before || !after) return [{ key, label: `${pin.hidden ? 'Hidden pin' : 'Pin'} ${after ? 'added' : 'removed'}`, [after ? 'after' : 'before']: name }];
 
   const hidden = before.hidden && after.hidden;
   const out: Change[] = [];
-  const compare = (label: string, b = '', a = '') => {
-    if (b !== a) out.push({ label, before: b, after: a });
+  const compare = (part: string, label: string, b = '', a = '') => {
+    if (b !== a) out.push({ key: `${key} ${part}`, label, before: b, after: a });
   };
-  if (sameValue(before.default) !== sameValue(after.default)) compare(name ? `Default of ${name}` : 'Value', before.default, after.default);
+  if (sameValue(before.default) !== sameValue(after.default)) compare('default', name ? `Default of ${name}` : 'Value', before.default, after.default);
   if (!hidden) {
-    compare(`Name of ${name}`, pinName(before), pinName(after));
-    compare(`Type of ${name}`, before.type.display, after.type.display);
-    if (!!before.hidden !== !!after.hidden) out.push({ label: after.hidden ? 'Pin removed' : 'Pin added', [after.hidden ? 'before' : 'after']: name });
+    compare('name', `Name of ${name}`, pinName(before), pinName(after));
+    compare('type', `Type of ${name}`, before.type.display, after.type.display);
+    if (!!before.hidden !== !!after.hidden) out.push({ key, label: after.hidden ? 'Pin removed' : 'Pin added', [after.hidden ? 'before' : 'after']: name });
   }
   return out;
 }
+
+export const pinKey = (id: string) => `pin ${id}`;
 
 /** Engine versions write numbers differently: 1.0 and 1.000000 are the same value. */
 export function sameValue(value = ''): string {
@@ -365,10 +380,10 @@ function rows<T extends { id: string; name: string }>(before: T[] | undefined, a
 type Cells = (string | undefined)[];
 
 function table(title: string, columns: string[], before: Map<string, Cells>, after: Map<string, Cells>, single: boolean, counts = (_column: number) => true): TableDiff {
-  const out = pair(before, after).map(([, b, a]): RowDiff => {
+  const out = pair(before, after).map(([id, b, a]): RowDiff => {
     const cells = columns.map((_, i) => ({ before: b?.[i], after: a?.[i] }));
     const state = single ? 'same' : !b ? 'added' : !a ? 'removed' : cells.some((c, i) => counts(i) && sameValue(c.before) !== sameValue(c.after)) ? 'changed' : 'same';
-    return { state, cells };
+    return { id, state, cells };
   });
   const rank = (r: RowDiff) => (r.state === 'same' ? 1 : 0);
   return { title, columns: columns.map((name) => ({ name, state: 'same' })), rows: out.sort((x, y) => rank(x) - rank(y)) };

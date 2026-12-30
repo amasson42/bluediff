@@ -4,12 +4,14 @@
 // the paths come from the lists that the page itself uses, and the commits from the API.
 // A compare page only has names of branches. The API gives their commits.
 
-import { DownloadError, type Adapter, type ChangedFile, type Versions } from './adapter';
+import { DownloadError, type Adapter, type ChangedFile, type Conflict, type Versions } from './adapter';
 import { decodePath, download, encodePath, notFound, remember } from './download';
 import { sha1 } from './sha1';
 
 interface Refs { base?: string; head: string }
 interface Paths { old_path: string; new_path: string }
+/** The list of files that a merge request's page uses. */
+interface Files { diff_files: (Paths & { conflict_type?: string | null })[]; target_branch_name?: string }
 /** What a box of the new design says about itself. */
 interface FileData extends Paths { diff_refs?: { base_sha: string; head_sha: string }; diff_lines_path?: string }
 /** A project, as an address of its pages and one of the API. */
@@ -43,11 +45,12 @@ export function gitlab(): Adapter | undefined {
   const projects = `${root}/api/v4/projects`;
   const api = `${projects}/${id}`;
   const once = remember();
-  const json = <T>(address: string) => once(address, async (): Promise<T> => {
+  const fresh = async <T>(address: string): Promise<T> => {
     const answer = await download(address);
     if (!answer) throw notFound();
     return JSON.parse(await answer.text());
-  });
+  };
+  const json = <T>(address: string) => once(address, () => fresh<T>(address));
 
   let asked = false;
   const files = () => {
@@ -100,16 +103,23 @@ export function gitlab(): Adapter | undefined {
     return { base, head };
   });
 
+  /** The commits of the other side that the new commits of `head` start from. */
+  const startsOf = async (from: string, head: string, options = '') => {
+    const { commits } = await json<{ commits: { id: string; parent_ids: string[] }[] }>(`${api}/repository/compare?from=${from}&to=${head}${options}`);
+    const own = new Set(commits.map((c) => c.id));
+    return [...new Set(commits.flatMap((c) => c.parent_ids))].filter((parent) => !own.has(parent));
+  };
+
+  /** Whether all these commits are in the history of `commit`. */
+  const holds = async (commit: string, all: string[], project: string) =>
+    (await Promise.all(all.map((c) => c === commit || commonAncestor(project, c, commit).then((found) => found === c)))).every(Boolean);
+
   /**
    * The common ancestor of a commit here and one in another project. The API only compares two commits of one project.
    * So: take what is new here, and the commits it starts from. Each must be in the other project's history, and one must hold all the others.
    */
   const forkPoint = async (otherId: string, other: string, from: string, head: string) => {
-    const { commits } = await json<{ commits: { id: string; parent_ids: string[] }[] }>(`${api}/repository/compare?from=${from}&to=${head}&from_project_id=${otherId}`);
-    const own = new Set(commits.map((c) => c.id));
-    const starts = [...new Set(commits.flatMap((c) => c.parent_ids))].filter((parent) => !own.has(parent));
-    const holds = async (commit: string, all: string[], project: string) =>
-      (await Promise.all(all.map((c) => c === commit || commonAncestor(project, c, commit).then((found) => found === c)))).every(Boolean);
+    const starts = await startsOf(from, head, `&from_project_id=${otherId}`);
     // Each start is compared with all the others. A branch that was merged this often is not worth hundreds of requests.
     if (starts.length > 10 || !(await holds(from, starts, other))) return undefined;
     for (const start of starts) if (await holds(start, starts, api)) return start;
@@ -126,7 +136,7 @@ export function gitlab(): Adapter | undefined {
       const found = find(diffs);
       if (found) return found;
     } else if (page?.list) {
-      const found = find((await json<{ diff_files: Paths[] }>(page.list)).diff_files);
+      const found = find((await json<Files>(page.list)).diff_files);
       if (found) return found;
     } else if (page?.commit) {
       for (let i = 1; ; i++) {
@@ -170,7 +180,69 @@ export function gitlab(): Adapter | undefined {
     return { before, after };
   };
 
-  return { buttonClass: 'gl-button btn btn-default btn-sm', files, versions };
+  /** Only for the newest version of a whole merge request: this is what will be merged. */
+  const request = () => {
+    const page = here();
+    return page?.request && !page.version && !page.start ? page : undefined;
+  };
+
+  const conflicts = async () => {
+    const page = request();
+    if (!page?.list) return new Set<string>();
+    const named = ({ diff_files }: Files) => diff_files.filter((f) => f.conflict_type);
+    let files = await json<Files>(page.list);
+    let found = named(files);
+    if (!found.length) {
+      // GitLab looks for conflicts when somebody opens the merge request. Until it has finished, its list names none.
+      let status = '';
+      for (let i = 0; i < 15 && !/^can(not)?_be_merged$/.test(status); i++) {
+        if (i) await new Promise((done) => setTimeout(done, 1000));
+        status = (await fresh<{ merge_status: string }>(`${api}/merge_requests/${page.request}`)).merge_status;
+      }
+      if (status !== 'cannot_be_merged') return new Set<string>();
+      files = await fresh<Files>(page.list);
+      found = named(files);
+      if (!found.length) found = await changedTwice(files);
+    }
+    return new Set(found.flatMap((f) => [f.old_path, f.new_path]));
+  };
+
+  /**
+   * The files that both sides changed, and that are not the same in the end. Old versions of GitLab know that a merge request
+   * has a conflict, but cannot name the files when one of them is binary. Git never merges a binary file, so this is the same list.
+   */
+  const changedTwice = async ({ diff_files, target_branch_name: name }: Files) => {
+    if (!name) return [];
+    const [{ base, head }, { id: target }] = await Promise.all([refs(), json<{ id: string }>(`${api}/repository/commits/${encodeURIComponent(name)}`)]);
+    const changes = async (from: string, to: string) => (await json<{ diffs: Paths[] }>(`${api}/repository/compare?from=${from}&to=${to}&straight=true`)).diffs;
+    if (!base) return [];
+    const [theirs, different] = await Promise.all([changes(base, target), changes(target, head)]);
+    // A file that the target only moved is not in conflict, and is not followed.
+    const changed = new Set(theirs.filter((f) => f.old_path === f.new_path).map((f) => f.old_path));
+    const left = new Set(different.flatMap((f) => [f.old_path, f.new_path]));
+    return diff_files.filter((f) => changed.has(f.old_path) && (left.has(f.old_path) || left.has(f.new_path)));
+  };
+
+  const conflict = async (file: ChangedFile): Promise<Conflict> => {
+    const page = request();
+    const name = page?.list && (await json<Files>(page.list)).target_branch_name;
+    if (!name) throw notFound();
+    const { id: target } = await json<{ id: string }>(`${api}/repository/commits/${encodeURIComponent(name)}`);
+    const { old_path } = fileData(file.box) ?? (await paths(file));
+    const [both, found, several] = await Promise.all([versions(file), at(target, old_path), manyAncestors(target).catch(() => false)]);
+    const note = several ? 'These two branches have several common ancestors, because they were merged into each other before. GitLab chose one of them, so some changes may be shown on the wrong side.' : undefined;
+    return { ...both, target: { name, file: found }, request: 'Merge request', note };
+  };
+
+  /** Whether the merge request starts from several commits of its target, none of which holds the others. */
+  const manyAncestors = async (target: string) => {
+    const { head } = await refs();
+    const starts = await startsOf(target, head);
+    if (starts.length < 2 || starts.length > 10) return false;
+    return !(await Promise.all(starts.map((start) => holds(start, starts, api)))).some(Boolean);
+  };
+
+  return { buttonClass: 'gl-button btn btn-default btn-sm', files, versions, conflicts, conflict };
 }
 
 function fileData(box: HTMLElement): FileData | undefined {

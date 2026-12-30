@@ -2,6 +2,7 @@
   --bg: light-dark(#fff, #0d1117); --panel: light-dark(#f6f8fa, #161b22); --line: light-dark(#d0d7de, #30363d);
   --text: light-dark(#1f2328, #e6edf3); --quiet: light-dark(#59636e, #9198a1); --focus: light-dark(#0969da, #4493f8);
   --added: light-dark(#1a7f37, #3fb950); --removed: light-dark(#cf222e, #f85149); --changed: light-dark(#9a6700, #d29922); --moved: light-dark(#6e7781, #8b949e);
+  --ours: light-dark(#8250df, #b083f0); --theirs: light-dark(#0e7490, #39c5cf);
   --graph: light-dark(#eef0f2, #1a1c1f); --node: light-dark(#fff, #26292e); --node-line: light-dark(#a8b0b9, #0a0b0c);
   display: flex; flex-direction: column; height: var(--bluediff-height, 680px); overflow: hidden; box-sizing: border-box;
   border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, sans-serif; text-align: left;
@@ -57,7 +58,7 @@ summary { padding: 4px 12px 4px 32px; color: var(--quiet); cursor: pointer; list
 table { border-collapse: collapse; width: 100%; margin-top: 8px; }
 th, td { padding: 4px 12px 4px 0; text-align: left; vertical-align: top; border-top: 1px solid var(--line); overflow-wrap: anywhere; white-space: pre-wrap; }
 .details td:first-child, .table td:first-child { white-space: nowrap; }
-th:first-child:empty { width: 26px; }
+th:first-child:empty { width: 26px; } .details td:nth-child(2) { min-width: 130px; }
 th { color: var(--quiet); font-weight: 500; border: 0; }
 tr.added { background: color-mix(in srgb, var(--added) 12%, transparent); } tr.removed { background: color-mix(in srgb, var(--removed) 12%, transparent); } tr.changed { background: color-mix(in srgb, var(--changed) 12%, transparent); }
 li, p { overflow-wrap: anywhere; }
@@ -117,6 +118,11 @@ text { fill: var(--text); font: 12px system-ui, sans-serif; }
 .t-softobject { --c: light-dark(#1b8585, #96eeee); } .t-softclass { --c: light-dark(#a34d6b, #ff95aa); } .t-interface { --c: light-dark(#7d8a1a, #effea4); } .t-delegate { --c: light-dark(#d02020, #ff5a5a); }
 
 .added { --state: var(--added); } .removed { --state: var(--removed); } .changed { --state: var(--changed); } .moved { --state: var(--moved); }
+/* Three versions: the colour says who made the change. */
+.by-ours { --state: var(--ours); } .by-theirs { --state: var(--theirs); } .by-both { --state: var(--moved); } .by-conflict { --state: var(--removed); }
+.sign[class*=by-] { color: var(--state); } .link[class*=by-] { stroke: var(--state); }
+tr[class*=by-], td[class*=by-] { background: color-mix(in srgb, var(--state) 12%, transparent); }
+.version { display: flex; gap: 4px; } .version[class*=by-] { color: var(--state); font-weight: 600; } .version > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .outline { fill: none; stroke: var(--state); stroke-width: 3; pointer-events: none; }
 .node.same.inside { --state: var(--changed); } .node.same.inside .outline { stroke-width: 2; stroke-dasharray: 3 4; }
 .node.moved .outline { stroke-width: 2; stroke-dasharray: 3 4; } .node.removed .outline { stroke-dasharray: 8 5; }

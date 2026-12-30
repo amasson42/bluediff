@@ -96,6 +96,9 @@ for (const r of [game, lfs]) {
 
       const changed = await openGraph(page, 'Content/WBP_Notification.uasset');
       await expect(changed.locator('.node.added')).toHaveCount(3);
+      // The graph also shows in a file that the reader has folded.
+      await file(page, r.special).locator('.fold-file').click();
+      await expect(file(page, r.special).locator('.diff-file-body').first()).toBeHidden();
       const added = await openGraph(page, r.special);
       await expect(added.locator('.node')).toHaveCount(83);
       const deleted = await openGraph(page, 'Content/Old/BP_Deleted.uasset');
@@ -151,6 +154,30 @@ for (const r of [game, lfs]) {
 
   });
 
+  test(`a pull request with a conflict, ${kind}`, async ({ page }) => {
+    test.skip(r === lfs && noLfs);
+    await page.goto(`${r.repo}/pulls/${r.conflict.pull}/files`);
+    const button = (path: string) => file(page, path).getByRole('button', { name: 'Conflict', exact: true });
+    const both = await openGraphIn(file(page, homeScreen), 'Conflict');
+    await expect(both.locator('.pane-title')).toHaveText(['◀ trunk', 'Common ancestor', 'Pull request ▶']);
+    await expect(both.locator('.lists h2').first()).toHaveText('Conflicts (1)');
+    await expect(both.locator('.pane').first().locator('.node.by-conflict')).toHaveCount(1);
+    await expect(both.locator('.note')).toHaveCount(1);
+    const gone = await openGraphIn(file(page, 'Content/DT_Difficulty.uasset'), 'Conflict');
+    await expect(gone.locator('.note')).toContainText('"trunk" deletes this file');
+    await expect(gone.locator('tr.removed')).toContainText('Vanilla Difficulty');
+    // The same change on both sides, and a change on one side only.
+    for (const path of ['Content/WBP_HUD.uasset', notification]) {
+      await expect(file(page, path).locator('.bluediff-button')).toHaveCount(1);
+      await expect(button(path)).toHaveCount(0);
+    }
+    await expect((await openGraph(page, homeScreen)).locator('.pane:visible')).toHaveCount(2);
+
+    await page.goto(`${r.repo}/pulls/${r.conflict.crossed}/files`);
+    const crossed = await openGraphIn(file(page, homeScreen), 'Conflict');
+    await expect(crossed.locator('.pane')).toHaveCount(3);
+  });
+
   test.describe(`a compare page, ${kind}`, () => {
     test.skip(r === lfs && noLfs);
     test('from the common ancestor', async ({ page }) => {
@@ -202,6 +229,14 @@ test('a pull request from a fork, whose LFS files are in the fork', async ({ pag
   const box = await openGraph(page, 'Content/WBP_HomeScreen.uasset');
   await expect(box.locator('.pane')).toHaveCount(2);
   await expect(box.locator('.node.changed')).not.toHaveCount(0);
+});
+
+test('a conflict in a pull request from a fork, whose LFS files are in the fork', async ({ page }) => {
+  test.skip(noLfs);
+  await page.goto(`${fork.repo}/pulls/${fork.conflict}/files`);
+  const box = await openGraphIn(file(page, homeScreen), 'Conflict');
+  await expect(box.locator('.pane-title')).toHaveText(['◀ trunk', 'Common ancestor', 'Pull request ▶']);
+  await expect(box.locator('.lists h2').first()).toHaveText('Conflicts (1)');
 });
 
 test('loads the viewer only when it is opened, and works from the keyboard', async ({ page }) => {

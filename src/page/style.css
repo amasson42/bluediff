@@ -3,7 +3,7 @@
 body { font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 16px; }
 h1 { font-size: 20px; margin: 0; }
 p { margin: 4px 0; }
-.files { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.files { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin: 12px 0; }
 .slot { position: relative; cursor: pointer; padding: 12px; border: 2px dashed var(--line); border-radius: 8px; min-width: 0; }
 .slot:focus-within { border-color: light-dark(#0969da, #4493f8); }
 .slot strong { display: block; }

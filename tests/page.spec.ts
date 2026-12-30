@@ -485,3 +485,95 @@ test('values on nodes look like in the Unreal editor', async ({ page }) => {
   await page.locator('.node .header').first().dispatchEvent('pointerup', { button: 0, pointerId: 1 });
   await expect(page.locator('.details')).toContainText(color(1, 0));
 });
+
+// --- Three files: a merge conflict ---
+
+const homeScreens = ['5.8_WBP_HomeScreen_v1.uasset', '5.8_WBP_HomeScreen_v3.uasset', '5.8_WBP_HomeScreen.uasset'];
+
+test('three files: conflicts first, three graphs that move together, and a single one with both sides', async ({ page }) => {
+  await open(page, ...homeScreens);
+  await expect(page.locator('#before-role')).toHaveText('Common ancestor');
+  await expect(page.locator('.pane-title')).toHaveText(['◀ Ours', 'Common ancestor', 'Theirs ▶']);
+  await expect(page.locator('.lists h2').first()).toHaveText('Conflicts (1)');
+  await expect(page.locator('.note')).toContainText('One conflict.');
+  await expect(page.locator('.pane').nth(0).locator('.node.by-conflict')).toHaveCount(1);
+  await expect(page.locator('.pane').nth(0).locator('.node.by-theirs')).toHaveCount(0);
+
+  // Long values from where they differ, not from their start.
+  await expect(page.locator('.change[data-state=conflict]')).toContainText(/◀ …Region=Any,.* ▶ …bUseJoinCode=/);
+  await page.locator('.change[data-state=conflict]').click();
+  await expect(page.locator('.details h2')).toHaveText('Make Easy Matchmaking Params');
+  const values = page.locator('.details tr.by-conflict td');
+  await expect(values.nth(1)).toHaveText('Default of Host');
+  await expect(values.nth(2)).toContainText('Region=Any');
+  await expect(values.nth(4)).not.toContainText('Region=Any');
+  await expect(page.locator('.node.selected')).toHaveCount(3);
+  // The node is wider than its pane: its title must be in view.
+  await expect.poll(async () => {
+    const [title, pane] = [(await page.locator('.node.selected .title').first().boundingBox())!, (await page.locator('.pane').first().boundingBox())!];
+    return title.x >= pane.x && title.x + title.width <= pane.x + pane.width;
+  }).toBe(true);
+
+  const views = () => page.locator('.pane svg > g').evaluateAll((all) => all.map((g) => g.getAttribute('transform')));
+  const before = await views();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(async () => (await views())[0]).not.toBe(before[0]);
+  expect(new Set(await views()).size).toBe(1);
+
+  await page.getByRole('button', { name: 'Single graph' }).click();
+  await expect(page.locator('.pane')).toHaveCount(1);
+  await expect(page.locator('.node.by-conflict .badge-text')).toHaveText('!');
+  await expect(page.locator('.node.by-both.changed .badge-text')).toHaveText('=≠');
+  // A change of one side, in another graph.
+  await item(page, 'ArePartyMembersReady').click();
+  await expect(page.locator('.node.by-theirs .badge-text')).toHaveText('▶≠');
+  await page.locator('.change[data-state=theirs]').first().click();
+  await expect(page.locator('.details tr.by-theirs')).toContainText('Is Leader');
+});
+
+test('three files: only one side changed, and files named by git', async ({ page }) => {
+  await open(page, homeScreens[0]!, homeScreens[0]!, homeScreens[2]!);
+  await expect(page.locator('.note')).toHaveText('All the changes that Bluediff shows are on one side: Theirs. The other side, Ours, is like the common ancestor.');
+  await expect(page.locator('.lists h2').first()).toHaveText('Graphs');
+
+  const [base, ours, theirs] = homeScreens.map((f) => readFileSync(join(assets, f)));
+  const named = (name: string, buffer: Buffer) => ({ name, buffer, mimeType: 'application/octet-stream' });
+  await page.locator('#before').setInputFiles([named('BP_LOCAL_12.uasset', ours!), named('BP_REMOTE_12.uasset', theirs!), named('BP_BASE_12.uasset', base!)]);
+  await expect(page.locator('#before-name')).toHaveText('BP_BASE_12.uasset');
+  await expect(page.locator('#after-name')).toHaveText('BP_LOCAL_12.uasset');
+  await expect(page.locator('#other-name')).toHaveText('BP_REMOTE_12.uasset');
+  await expect(page.locator('.lists h2').first()).toHaveText('Conflicts (1)');
+
+  // Back to two files.
+  await choose(page, ...notification);
+  await expect(page.locator('.pane')).toHaveCount(2);
+  await expect(page.locator('#before-role')).toHaveText('Before');
+});
+
+test('three files: conflicts in widgets, tables, links and whole graphs', async ({ page }) => {
+  // Real files with known conflicts. The third file of the page is told apart by its size.
+  const versions = [load('5.5_WBP_HUD_v1'), load('5.5_WBP_HUD_v1'), load('5.5_WBP_HUD_v1')];
+  const [, ours, theirs] = versions as [Model, Model, Model];
+  const widget = (m: Model, name: string) => m.widgets!.find((w) => w.name === name)!;
+  widget(ours, 'RestartButton').properties = [{ name: 'ToolTipText', value: 'Left' }];
+  widget(theirs, 'RestartButton').properties = [{ name: 'ToolTipText', value: 'Right' }];
+  const variable = { id: '1', name: 'Fresh', type: 'bool', default: 'true', settings: [] };
+  ours.blueprint!.variables.push(variable);
+  theirs.blueprint!.variables.push({ ...variable, id: '2', type: 'int', default: '3' });
+  const gone = ours.graphs.pop()!;
+  theirs.graphs.at(-1)!.nodes[0]!.comment = 'new';
+  const sizes = homeScreens.map((f) => readFileSync(join(assets, f)).length);
+  const replies = Object.fromEntries(versions.map((ok, i) => [sizes[i], JSON.stringify({ ok })]));
+  await page.route('**/worker-*.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `const replies = ${JSON.stringify(replies)}; onmessage = (e) => postMessage({ json: replies[e.data.byteLength] }); postMessage({ ready: true });` }));
+  await open(page, ...homeScreens);
+
+  const line = (text: string) => page.locator('.change[data-state=conflict]', { hasText: text });
+  await line('RestartButton').filter({ hasText: 'Tool Tip Text' }).click();
+  await expect(page.locator('.widget.by-conflict[aria-pressed=true]')).toContainText('RestartButton');
+  await expect(page.locator('.details tr.by-conflict', { hasText: 'Tool Tip Text' })).toContainText('Left');
+  await line('Fresh').first().click();
+  await expect(page.locator('tr.by-conflict .version')).toHaveText(['◀bool', '▶int', '◀true', '▶3']);
+  await line('Graph').filter({ hasText: gone.name }).click();
+  await expect(page.locator('.pane').nth(0).locator('.missing')).toHaveText('This graph does not exist in this version.');
+  await expect(page.locator('.pane').nth(2).locator('.node.by-theirs')).toHaveCount(1);
+});

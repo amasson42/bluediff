@@ -4,6 +4,8 @@ Shows Unreal Engine Blueprint diffs as graphs, inside the commit, pull request a
 
 It also shows the widgets, bindings and animations of UI widgets, the state machines of animation Blueprints, materials with their functions and instances, and data tables.
 
+For a file in a merge conflict, it shows what each side changed and where they collide. It does not merge: the changes of one side are to be redone in the Unreal editor.
+
 **In development.** It works in Gitea from 1.19, in Forgejo from 1.21 and in GitLab. See the [milestones](docs/milestones/README.md) and the [design](docs/DESIGN.md).
 
 ## Install in a forge
@@ -18,7 +20,7 @@ For a forge that is not in the list, see [how to add one](docs/ADAPTERS.md).
 
 ## Run the page
 
-The same viewer also exists as a page where you drop one or two files.
+The same viewer also exists as a page where you drop one or two files, or [three for a merge conflict](#a-conflict-on-your-own-machine).
 
 ```sh
 docker compose up -d --build
@@ -27,6 +29,18 @@ docker compose up -d --build
 Then open `http://localhost:8090`. Nothing else has to be installed, and files stay in your browser.
 
 Only the machine itself can open that address. For another address, set `BLUEDIFF_ADDRESS`, or put your reverse proxy settings in `docker-compose.override.yml`, which git ignores. The container listens on port 8080.
+
+### A conflict on your own machine
+
+During a `git merge` that stopped on a Blueprint, write its three versions, then drop them on the page:
+
+```sh
+git show :1:Content/BP_Door.uasset > base.uasset      # the common ancestor
+git show :2:Content/BP_Door.uasset > local.uasset     # your branch
+git show :3:Content/BP_Door.uasset > remote.uasset    # the branch that you merge
+```
+
+With LFS, put `| git lfs smudge` before each `>`. The page knows these three names, in any order.
 
 ## Published versions
 
@@ -65,7 +79,7 @@ tests/forges/run.sh gitea/gitea:28.5.0    # then, in a real forge
 | --- | --- |
 | [parser/](parser/README.md) | Reads `.uasset` files. Rust, compiled to WebAssembly |
 | [src/parser/](src/parser) | Runs the parser in a web worker, with time and size limits |
-| [src/diff/](src/diff) | Compares two versions |
+| [src/diff/](src/diff) | Compares two versions, or two sides of a conflict with their common ancestor |
 | [src/viewer/](src/viewer) | Draws the graphs and the changes |
 | [src/forge/](src/forge) | Adds the viewer to the forge's pages |
 | [src/extension/](src/extension), [extension/](extension) | The browser extension, its manifest and its build |

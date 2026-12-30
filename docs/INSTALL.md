@@ -1,6 +1,6 @@
 # Install Bluediff in Gitea, Forgejo or GitLab
 
-Bluediff adds a **Graph** button to each `.uasset` file in commit, pull request and compare pages. It is a folder of static files that your forge serves itself: no server, database or account to add.
+Bluediff adds a **Graph** button to each `.uasset` file in commit, pull request and compare pages, and a **Conflict** button to those that a pull request cannot merge. It is a folder of static files that your forge serves itself: no server, database or account to add.
 
 You need access to the forge's files, and one of these:
 
@@ -173,6 +173,7 @@ Delete the Bluediff line from `footer.tmpl`, delete the `bluediff` folder, and r
 | --- | --- |
 | No **Graph** button | The forge was not restarted, or the line is not in `templates/custom/footer.tmpl`. Open the page's source and search for `bluediff` |
 | No button, and the browser's console shows a 404 for `bluediff.js` | The files are in the wrong folder for this version: see step 2 |
+| No **Conflict** button on a file in conflict | The forge finds conflicts a moment after a push. Open the first tab of the pull request: when it lists the file, reload the list of changed files |
 | "The browser could not download this file" | The forge sends the browser to S3 and the bucket has no rule: see [LFS and S3](#lfs-and-s3) |
 | "This file is stored in LFS, but this repository does not have it" | The file was never sent to this repository. Its author runs `git lfs push --all <remote>` |
 | "This asset is a …. Bluediff shows Blueprints, materials and data tables." | This kind of asset is not supported. The page keeps the forge's own display |

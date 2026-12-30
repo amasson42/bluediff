@@ -31,10 +31,10 @@ async function api(method, path, body, user = 'alice') {
 
 const gitea = {
   create: (repo) => api('POST', 'user/repos', { name: repo.split('/')[1], private: true, default_branch: 'main' }),
-  async pull(repo, title, branch, source) {
+  async pull(repo, title, branch, source, base) {
     await api('GET', `repos/${source}/branches/${branch}`);
     const head = source === repo ? branch : `${source.split('/')[0]}:${branch}`;
-    return (await api('POST', `repos/${repo}/pulls`, { title, head, base: 'main' }, source.split('/')[0])).number;
+    return (await api('POST', `repos/${repo}/pulls`, { title, head, base }, source.split('/')[0])).number;
   },
   addReader: (repo, user) => api('PUT', `repos/${repo}/collaborators/${user}`, { permission: 'read' }, repo.split('/')[0]),
   fork: (repo, user) => api('POST', `repos/${repo}/forks`, {}, user),
@@ -43,10 +43,10 @@ const gitea = {
 const id = encodeURIComponent;
 const gitlab = {
   create: (repo) => api('POST', 'projects', { name: repo.split('/')[1], visibility: 'private' }),
-  async pull(repo, title, branch, source) {
+  async pull(repo, title, branch, source, base) {
     await api('GET', `projects/${id(source)}/repository/branches/${branch}`, undefined, source.split('/')[0]);
     const { id: target } = await api('GET', `projects/${id(repo)}`);
-    return (await api('POST', `projects/${id(source)}/merge_requests`, { title, source_branch: branch, target_branch: 'main', target_project_id: target }, source.split('/')[0])).iid;
+    return (await api('POST', `projects/${id(source)}/merge_requests`, { title, source_branch: branch, target_branch: base, target_project_id: target }, source.split('/')[0])).iid;
   },
   async addReader(repo, user) {
     const [{ id: user_id }] = await api('GET', `users?username=${user}`);
@@ -68,7 +68,7 @@ async function eventually(task) {
   }
 }
 
-const openPull = (repo, title, branch, source = repo) => eventually(() => forge.pull(repo, title, branch, source));
+const openPull = (repo, title, branch, source = repo, base = 'main') => eventually(() => forge.pull(repo, title, branch, source, base));
 
 /** Sends a file to LFS like the git-lfs client, and returns the pointer to commit. */
 async function upload(repo, user, content) {
@@ -196,7 +196,38 @@ async function fill(repo, lfs) {
     git('push', '-q', 'origin', 'undone');
     undone = { first, pull: await openPull(repo, 'Undone', 'undone') };
   }
-  return { versions, undone, repo, root, moved, head, commits, pull, largePull, special };
+  // Both sides of this pull request changed the same files. `trunk` is its target, so that main stays as the other tests need it.
+  git('checkout', '-q', '-b', 'trunk', root);
+  await put('Content/WBP_HomeScreen.uasset', '5.8_WBP_HomeScreen_v3');
+  await put('Content/WBP_HUD.uasset', '5.5_WBP_HUD');
+  rmSync(join(folder, 'Content/DT_Difficulty.uasset'));
+  const trunk = commit('Trunk moves on');
+  git('checkout', '-q', '-b', 'collides', root);
+  await put('Content/WBP_HomeScreen.uasset', '5.8_WBP_HomeScreen');
+  await put('Content/WBP_HUD.uasset', '5.5_WBP_HUD');
+  await put('Content/DT_Difficulty.uasset', '5.7_DT_GameDifficulty');
+  await put('Content/WBP_Notification.uasset', '5.6_WBP_Notification');
+  const collides = commit('Change the same files');
+  git('push', '-q', 'origin', 'trunk', 'collides');
+  const conflict = { trunk, collides, pull: await openPull(repo, 'A conflict', 'collides', repo, 'trunk') };
+  // Two branches that were merged into each other: they have two last common commits.
+  const merge = (commit) => git('merge', '-q', '--no-ff', '-m', 'Merge', commit);
+  git('checkout', '-q', '-b', 'cross-a', root);
+  write('a.txt', 'a\n');
+  const a = commit('In a');
+  git('checkout', '-q', '-b', 'cross-b', root);
+  write('b.txt', 'b\n');
+  const b = commit('In b');
+  merge(a);
+  await put('Content/WBP_HomeScreen.uasset', '5.8_WBP_HomeScreen');
+  commit('Change it in b');
+  git('checkout', '-q', 'cross-a');
+  merge(b);
+  await put('Content/WBP_HomeScreen.uasset', '5.8_WBP_HomeScreen_v3');
+  commit('Change it in a');
+  git('push', '-q', 'origin', 'cross-a', 'cross-b');
+  conflict.crossed = await openPull(repo, 'Crossed', 'cross-b', repo, 'cross-a');
+  return { conflict, versions, undone, repo, root, moved, head, commits, pull, largePull, special };
 }
 
 const seeded = { password, game: await fill('alice/game', false), lfs: await fill('alice/lfs', true) };
@@ -215,7 +246,12 @@ original.git('pull', '-q', 'origin', 'main');
 original.write('Content/WBP_Notification.uasset', await upload('alice/lfs', 'alice', asset('5.6_WBP_Notification')));
 original.commit('Move on after the fork');
 original.git('push', '-q', 'origin', 'main:ahead');
-seeded.fork = { repo: 'alice/lfs', pull: await openPull('alice/lfs', 'From a fork', 'main', 'bob/lfs') };
+// A conflict with `trunk` of the original.
+fork.git('checkout', '-q', '-b', 'fork-collides', seeded.lfs.root);
+fork.write('Content/WBP_HomeScreen.uasset', await upload('bob/lfs', 'bob', asset('5.8_WBP_HomeScreen')));
+fork.commit('Change it in a fork too');
+fork.git('push', '-q', 'origin', 'fork-collides');
+seeded.fork = { repo: 'alice/lfs', pull: await openPull('alice/lfs', 'From a fork', 'main', 'bob/lfs'), conflict: await openPull('alice/lfs', 'A conflict from a fork', 'fork-collides', 'bob/lfs', 'trunk') };
 
 mkdirSync('test-results/forges', { recursive: true });
 writeFileSync(`test-results/forges/${name}.json`, JSON.stringify(seeded, null, 2));
