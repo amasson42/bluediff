@@ -19,6 +19,52 @@ test('adds one button per asset, and opens the graph', async ({ page }) => {
   await expect(box(page, 'Content/Added.uasset').locator('.pane')).toHaveCount(1);
 });
 
+test('dragging a graph selects nothing around it', async ({ page }) => {
+  await graph(page, 'Content/Changed.uasset').click();
+  const panes = box(page, 'Content/Changed.uasset').locator('.pane');
+  await expect(panes.first().locator('.node').first()).toBeAttached();
+  await panes.first().scrollIntoViewIfNeeded();
+  const [left, right] = [(await panes.nth(0).boundingBox())!, (await panes.nth(1).boundingBox())!];
+  const middle = { x: left.x + left.width / 2, y: left.y + left.height / 2 };
+  const view = () => panes.first().locator('svg > g').first().getAttribute('transform');
+  for (const to of [{ x: right.x + right.width / 2, y: middle.y }, { x: middle.x, y: left.y + left.height + 30 }, { x: middle.x, y: left.y - 30 }]) {
+    const before = await view();
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 8 });
+    await expect.poll(view).not.toBe(before);
+    expect(await page.evaluate(() => getSelection()!.toString())).toBe('');
+    await page.mouse.up();
+  }
+});
+
+test('a drag ends when the button is released outside of the window', async ({ page }) => {
+  await graph(page, 'Content/Changed.uasset').click();
+  const drawing = box(page, 'Content/Changed.uasset').locator('.pane > svg').first();
+  await expect(drawing.locator('.node').first()).toBeAttached();
+  await drawing.scrollIntoViewIfNeeded();
+  const { x, y } = (await drawing.boundingBox())!;
+  const view = () => drawing.locator('> g').getAttribute('transform');
+  const start = await view();
+  await drawing.evaluate((e) => e.addEventListener('pointerdown', (d) => ((e as SVGElement).dataset.pointer = String((d as PointerEvent).pointerId))));
+  await page.mouse.move(x + 200, y + 200);
+  await page.mouse.down();
+  await page.mouse.move(x + 260, y + 200, { steps: 3 });
+  await expect.poll(view).not.toBe(start);
+  // The last move is drawn a moment later.
+  await page.waitForTimeout(100);
+  const dragged = await view();
+  // What the browser says when the mouse comes back: a move without a button, and no release before it.
+  await drawing.evaluate((e, [clientX, clientY]) => e.dispatchEvent(new PointerEvent('pointermove', { pointerId: Number((e as SVGElement).dataset.pointer), buttons: 0, clientX, clientY })), [x + 400, y + 300] as const);
+  await page.waitForTimeout(100);
+  expect(await view()).toBe(dragged);
+  await page.mouse.up();
+  await page.mouse.down();
+  await page.mouse.move(x + 300, y + 240, { steps: 3 });
+  await expect.poll(view).not.toBe(dragged);
+  await page.mouse.up();
+});
+
 test('says why a file has no graph, once', async ({ page }) => {
   for (let i = 0; i < 2; i++) {
     await graph(page, 'Content/Broken.uasset').click();

@@ -22,6 +22,8 @@ export async function withExtension(hosts: string[]): Promise<{ context: Browser
     channel: 'chromium',
     baseURL: forge.href,
     viewport: { width: 1400, height: 1000 },
+    // The settings for Safari simulate a finer screen, and clicks then miss the extension's frame. On a real one they do not.
+    deviceScaleFactor: 1,
     args: [`--disable-extensions-except=${folder}`, `--load-extension=${folder}`],
   });
   const { cookies } = JSON.parse(readFileSync(`test-results/forges/${name}-login.json`, 'utf8'));

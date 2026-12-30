@@ -26,6 +26,14 @@ for (const r of [game, lfs]) {
       await expect(box.locator('.node.added')).toHaveCount(3);
       await expect(box.locator('.link.added')).toHaveCount(4);
       await expect(notShown(page, name)).toBeHidden();
+      // After a click in the graph, the wheel zooms it. With the extension, the graph is in a frame, which has its own focus.
+      const drawing = box.locator('.pane > svg').first();
+      const view = () => drawing.locator('> g').getAttribute('transform');
+      await drawing.scrollIntoViewIfNeeded();
+      await drawing.click({ position: { x: 20, y: 200 } });
+      const start = await view();
+      await page.mouse.wheel(0, 200);
+      await expect.poll(view).not.toBe(start);
       await file(page, name).getByRole('button', { name: 'Hide graph' }).click();
       await expect(notShown(page, name)).toBeVisible();
       await expect(box.locator('.pane').first()).toBeHidden();

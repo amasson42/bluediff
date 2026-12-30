@@ -29,6 +29,12 @@ export class Canvas {
 
   constructor(private onSelect: (node: string | undefined) => void) {
     this.element.className = 'canvas';
+    // A drag that leaves the graph would select what is around it, in Safari even when the graph itself cannot be selected.
+    // This also stops the browser from giving the focus, which the wheel and the keys need.
+    this.element.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      (e.target as Element).closest<SVGSVGElement>('.pane > svg')?.focus({ preventScroll: true });
+    });
     new ResizeObserver(() => (this.fitted ? this.update() : this.start())).observe(this.element);
   }
 
@@ -164,13 +170,15 @@ export class Canvas {
     let start: { x: number; y: number; view: Canvas['view']; id: number; node?: string } | undefined;
     let dragged = false;
     element.addEventListener('pointerdown', (e) => {
-      if (e.button > 2 || start) return;
+      if (e.button > 2 || (start && start.id !== e.pointerId)) return;
       const node = (e.target as Element).closest<SVGGElement>('[data-node]')?.dataset.node;
       start = { x: e.clientX, y: e.clientY, view: this.view, id: e.pointerId, node };
       dragged = false;
     });
     element.addEventListener('pointermove', (e) => {
       if (!start || e.pointerId !== start.id) return;
+      // The button was released outside of the window, and the browser did not say it.
+      if (!e.buttons) return void (start = undefined);
       const [dx, dy] = [e.clientX - start.x, e.clientY - start.y];
       if (!dragged && Math.hypot(dx, dy) < 4) return;
       if (!dragged) element.setPointerCapture(e.pointerId);
