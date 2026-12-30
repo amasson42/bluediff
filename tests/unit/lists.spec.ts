@@ -50,11 +50,14 @@ test('lists inside items, and keys of maps', () => {
 
 test('long lists stay fast', () => {
   const many = Array.from({ length: 1500 }, (_, i) => item(`Item ${i}`, String(i)));
+  const pairs = [[asset(many), asset([cup, ...many])], [asset(many), asset(many.map((x) => ({ ...x, Rare: 'true' })))]] as const;
   const start = performance.now();
-  expect(names(changes(asset(many), asset([cup, ...many])))).toEqual(['added Items[0]']);
+  for (const [before, after] of pairs) diffModels(before, after);
+  expect(performance.now() - start).toBeLessThan(1000);
+
+  expect(names(changes(...pairs[0]))).toEqual(['added Items[0]']);
   // Too many differences to match them by content.
-  expect(changes(asset(many), asset(many.map((x) => ({ ...x, Rare: 'true' }))))).toHaveLength(1500);
-  expect(performance.now() - start).toBeLessThan(3000);
+  expect(changes(...pairs[1])).toHaveLength(1500);
 });
 
 test('two sides that work on different items', () => {

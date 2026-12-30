@@ -16,7 +16,7 @@ The design is in [DESIGN.md](../DESIGN.md).
 | 6 | [Compare pages and values on nodes](06-compare-pages-and-node-values.md) | Graphs between two branches, and nodes that show values like the editor |
 | 7 | [More kinds of assets](07-more-kinds-of-assets.md) | UI widgets, animation graphs, materials and data tables |
 | 8 | [Merge conflicts](08-merge-conflicts.md) | A three-way view of a Blueprint changed on both sides |
-| 9 | [Data assets, structs, enums and curves](09-data-assets.md) | Before and after tables of assets that hold only data |
+| 9 | [Data assets, structs, enums, curves and string tables](09-data-assets.md) | Before and after tables of assets that hold only data |
 
 ## How the plan meets each requirement
 
@@ -44,7 +44,7 @@ Checked by running it: the parser, on 261 public Blueprints and on damaged files
 
 Other kinds of assets, on about 300 public files and older versions of them. UI widgets from 5.0 to 5.9, except 5.4. Animation Blueprints from 5.0 to 5.8, except 5.5. Materials, functions and instances from 5.0 to 5.8, except 5.1 and 5.6. Data tables from 5.3 to 5.8, except 5.5.
 
-Assets that hold only data, on about 700 public files and older versions of them. Data assets from 5.0 to 5.9. Structures from 5.0 to 5.6, except 5.2, 5.3 and 5.5. Enumerations from 5.1 to 5.8, except 5.2 and 5.7. Curves from 5.0 to 5.6. Curve tables from 5.4 to 5.7, except 5.5.
+Assets that hold only data, on about 700 public files and older versions of them. Data assets from 5.0 to 5.9. Structures from 5.0 to 5.6, except 5.2, 5.3 and 5.5. Enumerations from 5.1 to 5.8, except 5.2 and 5.7. Curves from 5.0 to 5.6. Curve tables from 5.4 to 5.7, except 5.5. String tables from 5.4, 5.5 and 5.9.
 
 Checked on real servers, in private repositories: the last release of each Gitea series from 1.19 to 28.5, and Forgejo 1.21, 7, 10, 11, 13, 15, 16 and 17, in Chromium, Firefox and WebKit. LFS on S3, on S3 with `SERVE_DIRECT`, and a forge under a sub-path, on the newest versions only.
 

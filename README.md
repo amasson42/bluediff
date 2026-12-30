@@ -2,7 +2,7 @@
 
 Shows Unreal Engine Blueprint diffs as graphs, inside the commit, pull request and compare pages of Gitea, Forgejo and GitLab.
 
-It also shows the widgets, bindings and animations of UI widgets, the state machines of animation Blueprints, materials with their functions and instances, data tables, data assets, structures, enumerations and curves.
+It also shows the widgets, bindings and animations of UI widgets, the state machines of animation Blueprints, materials with their functions and instances, data tables, data assets, structures, enumerations, curves and string tables.
 
 For a file in a merge conflict, it shows what each side changed and where they collide. It does not merge: the changes of one side are to be redone in the Unreal editor.
 

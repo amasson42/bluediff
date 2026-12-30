@@ -426,6 +426,11 @@ test('shows data assets, structures, enumerations and curves', async ({ page }) 
   await expect(page.locator('tr.changed').locator('ins')).toHaveText('Elemental');
   await page.getByRole('button', { name: 'Clear' }).click();
 
+  await choose(page, '5.5_ST_GDM_Japanese_v1.uasset', '5.5_ST_GDM_Japanese.uasset');
+  await expect(page.locator('tr.added')).toHaveText(/GDM_StringKey00037.*お気に入り/);
+  await expect(page.locator('tr.removed, tr.changed')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear' }).click();
+
   await choose(page, '5.0_JapaneseMapleLeafCurveBase.uasset');
   await expect(page.locator('tbody tr')).toHaveCount(35);
 });

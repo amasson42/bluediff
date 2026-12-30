@@ -74,7 +74,7 @@ The parser stays at a fixed version. It passed its first test on 74 public Bluep
 | UI widgets | Tree diff of the widgets, tables of the bindings and animations | Milestone 7 |
 | Materials and material functions | Graph diff | Milestone 7 |
 | Material instances, data tables | Table diff | Milestone 7 |
-| Data assets, structs, enums, curves, curve tables | Table diff | Milestone 9 |
+| Data assets, structs, enums, curves, curve tables, string tables | Table diff | Milestone 9 |
 | Textures | Before and after image | Later |
 | Maps and anything else | Not handled | — |
 
@@ -91,7 +91,7 @@ The parser gives the viewer a model that does not depend on the engine version:
 - **Pin:** ID, name, direction, type, default value, hidden or not, links to other pins.
 - **Blueprint:** parent class, variables, components, class defaults. Other assets do not have it.
 - **Widget:** ID, name, class, parent, settings of its place in the parent, own settings.
-- **Table:** columns and rows. Used for data tables, material parameters, widget bindings and animations, and for all that is in a data asset, a structure, an enumeration or a curve.
+- **Table:** columns and rows. Used for data tables, material parameters, widget bindings and animations, and for all that is in a data asset, a structure, an enumeration, a curve or a string table.
 
 Rules:
 
@@ -114,7 +114,7 @@ Rules:
 - Variables, components and class defaults are compared as before and after tables.
 - Match widgets by ID, or by name when an engine does not store IDs. When one widget moves, only that one is marked, not those after it.
 - Match table rows by name, and columns by name. A new column is one change, not one for each row. Another order of the columns is not a change.
-- Match the fields of a structure by ID, and the values of an enumeration by internal name.
+- Match the fields of a structure by ID, the values of an enumeration by internal name, and the texts of a string table by key.
 - Match the items of a list by what they contain, not by their number. Two items that are the same count more than two that are close. An item that moved is shown as removed and added. For a conflict, the items of each side are matched with those of the common ancestor.
 - A change in a nested graph marks each node that leads to it.
 

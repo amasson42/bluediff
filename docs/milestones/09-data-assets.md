@@ -1,6 +1,6 @@
-# 9. Data assets, structs, enums and curves
+# 9. Data assets, structs, enums, curves and string tables
 
-**Done when:** a changed data asset, structure, enumeration or curve opens as a table in the forge, with what changed first.
+**Done when:** a changed data asset, structure, enumeration, curve or string table opens as a table in the forge, with what changed first.
 
 ## Read
 
@@ -8,6 +8,7 @@
 - [x] Enumerations: shown name, internal name and description of each value
 - [x] Curves: each key with its time, value and interpolation, and its tangents when the author set them
 - [x] Curve tables: one row for each curve, one column for each time
+- [x] String tables: the key and text of each line, with its notes, and the namespace
 - [x] Data assets of any class, also the classes that a project makes itself: all settings, one line for each value
 - [x] Settings kept in objects inside the asset, such as the modifiers of an input mapping
 - [x] Keep out what is not only data. An asset with a graph or a timeline that Bluediff cannot draw keeps the forge's display, and a message says why
@@ -31,4 +32,6 @@
 - An item moved inside a list shows as removed and added. Another order of the fields of a structure, or of the rows of a table, is not shown.
 - Bluediff cannot know that a class of a project is a data asset. It shows any asset that only has settings that it can read in full.
 - A curve is a table of its keys, not a drawing.
-- String tables, state trees, textures, meshes, sounds, Niagara systems and animation sequences are not shown.
+- A text that comes from a string table shows the table and the key in other assets, because the text is only in the file of the table.
+- No public string table with notes was found, so only how they are shown is tested.
+- State trees, textures, meshes, sounds, Niagara systems and animation sequences are not shown.

@@ -406,6 +406,19 @@ fn data_assets() {
     assert!(table(&m, "Settings").iter().all(|r| !r[0].ends_with("Id")));
 }
 
+#[test]
+fn string_tables() {
+    let m = load("5.5_ST_GDM_Japanese.uasset");
+    assert_eq!(m.class, "StringTable");
+    let texts = table(&m, "Texts");
+    assert_eq!(texts.len(), 37);
+    assert!(texts.contains(&vec!["GDM_StringKey00037", "お気に入り", ""]));
+    assert_eq!(table(&m, "Settings"), [["Namespace", "ST_GDM_Japanese"]]);
+    // Newer engines keep a note next to each text, so the file is not written the same way.
+    let texts = load("5.9_ST_GameSettingQuality.uasset");
+    assert_eq!(table(&texts, "Texts").iter().map(|r| r[1]).collect::<Vec<_>>(), ["Low", "Medium", "Far", "High", "Epic", "Custom"]);
+}
+
 /// Settings that the parser could not read would show as "<undecoded …>".
 #[test]
 fn every_value_is_read() {

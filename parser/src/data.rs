@@ -1,6 +1,6 @@
-//! Assets that hold only data: structures, enumerations, curves, and data assets of any class.
+//! Assets that hold only data: structures, enumerations, curves, string tables, and data assets of any class.
 
-use rust_uasset::object::{Extra, Object};
+use rust_uasset::object::{Extra, Object, StringTable};
 use rust_uasset::property::{Property, StructValue, Value};
 
 use crate::convert::Source;
@@ -14,7 +14,7 @@ const NOT_DATA: &[&str] = &["Graph", "GraphNode", "MovieScene", "StateTreeState"
 
 pub fn is_data(src: &Source, o: &Object) -> bool {
     match o.class.as_str() {
-        "UserDefinedStruct" | "UserDefinedEnum" | "CurveTable" | "CompositeCurveTable" => true,
+        "UserDefinedStruct" | "UserDefinedEnum" | "CurveTable" | "CompositeCurveTable" | "StringTable" => true,
         // Projects have data assets of their own classes, and the file does not say what a class is made from.
         // So the content decides: settings, all of them read, and nothing else.
         _ => {
@@ -33,6 +33,7 @@ pub fn tables(src: &Source, o: &Object) -> Vec<Table> {
         "UserDefinedEnum" => enumeration(src, o),
         "CurveTable" | "CompositeCurveTable" => curve_table(src, o),
         "CurveFloat" | "CurveVector" | "CurveLinearColor" => curve(src, o),
+        "StringTable" => o.extras.iter().find_map(|e| if let Extra::StringTable(t) = e { Some(string_table(t)) } else { None }).unwrap_or_default(),
         _ => {
             let mut settings = vec![Entry { name: "Class".into(), value: names::class(&o.class).into() }];
             settings.extend(src.flat_with_inner(o, |n| NOISE.contains(&n)));
@@ -131,6 +132,18 @@ fn metadata<'a>(src: &Source<'a>, o: &Object) -> &'a [(String, String)] {
     let inside = src.asset.objects.iter().flat_map(|o| &o.extras).filter_map(|e| if let Extra::MetaData(m) = e { Some(m) } else { None });
     let path = src.asset.package.ref_string(o.index);
     src.asset.package.metadata.iter().chain(inside).flat_map(|m| &m.objects).find(|(p, _)| *p == path).map(|(_, m)| m.as_slice()).unwrap_or_default()
+}
+
+// --- String tables ---------------------------------------------------------------------------------------------
+
+fn string_table(t: &StringTable) -> Vec<Table> {
+    let rows = t.entries.iter().map(|e| {
+        let more = t.metadata_of(&e.key).unwrap_or_default().iter().map(|(name, value)| format!("{name} = {value}"));
+        let notes: Vec<String> = Some(e.dev_notes.clone()).filter(|n| !n.is_empty()).into_iter().chain(more).collect();
+        (e.key.clone(), vec![e.key.clone(), e.source.clone(), notes.join("\n")])
+    });
+    let settings = Some(&t.namespace).filter(|n| !n.is_empty()).map(|n| Entry { name: "Namespace".into(), value: n.clone() });
+    vec![table("Texts", &["Key", "Text", "Notes"], rows), table::settings(settings.into_iter().collect())]
 }
 
 // --- Curves ----------------------------------------------------------------------------------------------------
@@ -278,4 +291,25 @@ fn grid(src: &Source, curves: &[Curve]) -> Option<Table> {
         (name.clone(), [name, kind].into_iter().chain(cells).collect())
     });
     Some(Table { title: "Rows".into(), columns, rows: table::unique(rows) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rust_uasset::object::StringTableEntry;
+
+    /// No public file with notes was found.
+    #[test]
+    fn notes_of_a_string_table() {
+        let entry = |key: &str, dev_notes: &str| StringTableEntry { key: key.into(), source: "Play".into(), dev_notes: dev_notes.into() };
+        let t = StringTable {
+            namespace: String::new(),
+            entries: vec![entry("A", "Main menu"), entry("B", "")],
+            metadata: vec![("A".into(), vec![("Comment".into(), "Short".into())])],
+        };
+        let all = string_table(&t);
+        assert_eq!(all[0].rows[0].cells, ["A", "Play", "Main menu\nComment = Short"]);
+        assert_eq!(all[0].rows[1].cells, ["B", "Play", ""]);
+        assert!(all[1].rows.is_empty());
+    }
 }
