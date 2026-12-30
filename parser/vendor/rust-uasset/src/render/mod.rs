@@ -373,7 +373,7 @@ impl<'a> Ctx<'a> {
     pub fn write_extras(&self, out: &mut Out, indent: usize, o: &Object) {
         for e in &o.extras {
             match e {
-                Extra::DataTable(_) => {}
+                Extra::DataTable(_) | Extra::CurveTable(_) => {}
                 Extra::StringTable(st) => self.write_string_table(out, indent, st),
                 Extra::Pins(pins) if self.opts.verbose => {
                     out.line(indent, format!("Pins: ({})", pins.len()));

@@ -50,6 +50,8 @@ pub struct ClassInfo {
 #[derive(Debug, Clone)]
 pub enum Extra {
     DataTable(Vec<(String, Vec<Property>)>),
+    /// UCurveTable rows: the properties of a FSimpleCurve or a FRichCurve each.
+    CurveTable(Vec<(String, Vec<Property>)>),
     Pins(Vec<Pin>),
     MetaData(PackageMetaData),
     Struct(StructInfo),
@@ -227,6 +229,8 @@ pub fn read_object(pkg: &Package, export_index: usize) -> Object {
             obj.extras.push(Extra::Attributes(read_attribute_storage(&pr, &mut r, end)?));
         } else if class == "DataTable" || class == "CompositeDataTable" || class.ends_with("DataTable") {
             obj.extras.push(Extra::DataTable(read_data_table(&pr, &obj, &mut r, end)?));
+        } else if class == "CurveTable" || class == "CompositeCurveTable" {
+            obj.extras.push(Extra::CurveTable(read_curve_table(&pr, &mut r, end)?));
         } else if class == "StringTable" {
             obj.extras.push(Extra::StringTable(read_string_table(pkg, &mut r)?));
         } else if class == "ObjectRedirector" {
@@ -447,6 +451,21 @@ fn read_data_table(pr: &PropReader, _obj: &Object, r: &mut Reader, end: usize) -
         let name = pkg.read_fname(r)?;
         let props = pr.read_properties(r, end, 1)?;
         rows.push((name, props));
+    }
+    Ok(rows)
+}
+
+/// UCurveTable::Serialize (CurveTable.cpp).
+fn read_curve_table(pr: &PropReader, r: &mut Reader, end: usize) -> Result<Vec<(String, Vec<Property>)>> {
+    let pkg = pr.pkg;
+    let n = r.count(8)?;
+    if pkg.custom_ver(custom::fortnite_main()) >= custom::FN_SHRINK_CURVE_TABLE_SIZE {
+        r.u8()?; // ECurveTableMode
+    }
+    let mut rows = vec![];
+    for _ in 0..n {
+        let name = pkg.read_fname(r)?;
+        rows.push((name, pr.read_properties(r, end, 1)?));
     }
     Ok(rows)
 }

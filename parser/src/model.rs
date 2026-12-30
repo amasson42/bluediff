@@ -15,7 +15,7 @@ pub struct Model {
     pub newer_than_supported: bool,
     pub package: String,
     pub name: String,
-    /// Asset class: "Blueprint", "WidgetBlueprint", "Material", "DataTable"...
+    /// Asset class: "Blueprint", "WidgetBlueprint", "Material", "DataTable", "UserDefinedStruct"...
     pub class: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blueprint: Option<Blueprint>,

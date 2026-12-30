@@ -78,13 +78,14 @@ for (const r of [game, lfs]) {
       await expect(merged.locator('.node.added')).toHaveCount(3);
     });
 
-    test('a data table, a UI widget, and a kind that is not supported', async ({ page }) => {
+    test('a data table, a data asset, a UI widget, and a kind that is not supported', async ({ page }) => {
       await page.goto(`${r.repo}/commit/${r.commits.mesh}`);
       await expect((await openGraph(page, 'Content/DT_Difficulty.uasset')).locator('tr.removed')).toContainText('Vanilla Difficulty');
+      await expect((await openGraph(page, 'Content/DA_UI.uasset')).locator('tr.added')).toHaveCount(4);
       await expect((await openGraph(page, 'Content/WBP_HUD.uasset')).locator('.widget.removed')).toHaveCount(21);
       const name = 'Content/SM_Rock.uasset';
       await openGraph(page, name);
-      await expect(file(page, name).getByRole('status')).toHaveText('This asset is a Static Mesh Actor. Bluediff shows Blueprints, materials and data tables.');
+      await expect(file(page, name).getByRole('status')).toHaveText('This asset is a Static Mesh Actor. Bluediff shows Blueprints, materials, data tables and data assets.');
       await expect(notShown(page, name)).toBeVisible();
     });
   });

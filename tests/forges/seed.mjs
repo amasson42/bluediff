@@ -125,6 +125,7 @@ async function fill(repo, lfs) {
   await put('Content/BP_Moved.uasset', '5.7_WBP_FriendEntry');
   await put('Content/DT_Difficulty.uasset', '5.7_DT_GameDifficulty_v1');
   await put('Content/WBP_HUD.uasset', '5.5_WBP_HUD_v1');
+  await put('Content/DA_UI.uasset', '5.5_DA_UI');
   const root = commit('First');
 
   await put('Content/WBP_HomeScreen.uasset', '5.8_WBP_HomeScreen_v3');
@@ -148,6 +149,7 @@ async function fill(repo, lfs) {
   await put('Content/SM_Rock.uasset', '5.7_Actor');
   await put('Content/DT_Difficulty.uasset', '5.7_DT_GameDifficulty');
   await put('Content/WBP_HUD.uasset', '5.5_WBP_HUD');
+  await put('Content/DA_UI.uasset', '5.6_DA_UI');
   commits.mesh = commit('Change other kinds of assets');
   write('README.md', '# Changed\n');
   const head = (commits.text = commit('Change the text'));

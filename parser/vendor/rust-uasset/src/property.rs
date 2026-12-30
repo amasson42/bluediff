@@ -404,6 +404,11 @@ impl<'p> PropReader<'p> {
     /// Heuristic: does the data at the reader look like a tagged property stream?
     pub fn looks_like_tagged(&self, r: &Reader, size: Option<usize>) -> bool {
         let mut t = r.clone();
+        // Nothing, or at least one property (32 bytes) and the end of the list. A curve key with the value 0
+        // otherwise looks like a property that has the first name of the file as its name and type.
+        if !self.complete_type_names() && size.is_some_and(|s| s != 8 && s < 32) {
+            return false;
+        }
         let Ok(name) = self.fname(&mut t) else { return false };
         if name == "None" {
             return size.map(|s| s == 8).unwrap_or(true);

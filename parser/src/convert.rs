@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{material, names, table, widget};
+use crate::{data, material, names, table, widget};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -48,10 +48,11 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         .filter(top)
         .find(|o| is_blueprint_class(&o.class))
         .or_else(|| asset.objects.iter().filter(top).find(|o| material::is_material(&o.class) || table::rows(o).is_some()))
+        .or_else(|| asset.objects.iter().filter(top).find(|o| data::is_data(&src, o)))
         .ok_or_else(|| {
             let main = asset.objects.iter().find(|o| pkg.exports[o.index as usize - 1].is_asset);
             let what = main.map(|o| format!("This asset is a {}.", names::readable(&o.class)));
-            ReadError::new("not_supported", format!("{} Bluediff shows Blueprints, materials and data tables.", what.as_deref().unwrap_or("This is another kind of asset.")))
+            ReadError::new("not_supported", format!("{} Bluediff shows Blueprints, materials, data tables and data assets.", what.as_deref().unwrap_or("This is another kind of asset.")))
         })?;
     if pkg.uses_unversioned_properties() || pkg.is_filter_editor_only() {
         return Err(ReadError::new("cooked", COOKED));
@@ -72,6 +73,8 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         }
         if table::rows(main).is_some() {
             tables = table::tables(&src, main);
+        } else if !material::is_material(&main.class) {
+            tables = data::tables(&src, main);
         } else {
             graphs = material::graphs(&src, main);
             tables = material::tables(&src, main);
@@ -139,23 +142,57 @@ impl<'a> Source<'a> {
         out
     }
 
+    /// The same for an object, with the settings of the objects that it made for itself.
+    pub fn flat_with_inner(&self, o: &Object, skip: impl Fn(&str) -> bool) -> Vec<Entry> {
+        let mut out = vec![];
+        let mut seen = HashSet::from([o.index]);
+        for p in o.properties.iter().filter(|p| !skip(&p.name)) {
+            self.flatten_into(clean_field_name(&p.display_name()), &p.value, &mut out, &mut Some(&mut seen));
+        }
+        out
+    }
+
     pub fn flatten(&self, name: String, v: &Value, out: &mut Vec<Entry>) {
-        let has_fields = |v: &Value| v.as_struct().is_some_and(|s| !s.native && !s.fields.is_empty());
+        self.flatten_into(name, v, out, &mut None);
+    }
+
+    /// `seen` is there when objects of this file are read too. Each one is read once: they can refer to each other.
+    fn flatten_into(&self, name: String, v: &Value, out: &mut Vec<Entry>, seen: &mut Option<&mut HashSet<i32>>) {
+        let inner = seen.is_some();
+        let has_fields = |v: &Value| v.as_struct().is_some_and(|s| !s.native && !s.fields.is_empty()) || (inner && v.as_object().is_some_and(|i| i > 0));
         match v {
             Value::Struct(s) if has_fields(v) => {
                 for f in &s.fields {
-                    self.flatten(format!("{name}.{}", clean_field_name(&f.display_name())), &f.value, out);
+                    self.flatten_into(format!("{name}.{}", clean_field_name(&f.display_name())), &f.value, out, seen);
+                }
+            }
+            Value::Object(i) if *i > 0 && seen.as_mut().is_some_and(|s| s.insert(*i)) => {
+                let Some(o) = self.object(*i) else { return };
+                out.push(Entry { name: name.clone(), value: names::class(&o.class).into() });
+                for p in &o.properties {
+                    self.flatten_into(format!("{name}.{}", clean_field_name(&p.display_name())), &p.value, out, seen);
                 }
             }
             Value::Array(a) | Value::Set(a) if a.iter().any(has_fields) => {
                 for (i, x) in a.iter().enumerate() {
-                    self.flatten(format!("{name}[{i}]"), x, out);
+                    self.flatten_into(format!("{name}[{i}]"), x, out, seen);
                 }
             }
             Value::Map(m) if m.iter().any(|(_, x)| has_fields(x)) => {
                 for (k, x) in m {
-                    self.flatten(format!("{name}[{}]", self.value(k)), x, out);
+                    let key = self.value(k);
+                    // A number alone is the place in a list.
+                    let word = if key.bytes().all(|b| b.is_ascii_digit()) { "key " } else { "" };
+                    self.flatten_into(format!("{name}[{word}{key}]"), x, out, seen);
                 }
+            }
+            Value::Array(a) if data::key_lines(self, a).is_some() => out.push(Entry { name, value: data::key_lines(self, a).unwrap_or_default() }),
+            // One line each: a new one is then the only line that is different.
+            Value::Array(a) | Value::Set(a) if inner && !a.is_empty() => {
+                out.push(Entry { name, value: a.iter().map(|x| self.value(x)).collect::<Vec<_>>().join("\n") });
+            }
+            Value::Map(m) if inner && !m.is_empty() => {
+                out.push(Entry { name, value: m.iter().map(|(k, x)| format!("{}: {}", self.value(k), self.value(x))).collect::<Vec<_>>().join("\n") });
             }
             _ => out.push(Entry { name, value: self.value(v) }),
         }

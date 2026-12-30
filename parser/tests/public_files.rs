@@ -191,7 +191,7 @@ fn says_why_a_file_has_no_graph() {
     assert_eq!(code(b"hello, I am a text file"), "not_an_asset");
     assert_eq!(code(b"version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 5\n"), "lfs_pointer");
     let mesh = read(std::fs::read(assets().join("5.7_Actor.uasset")).unwrap()).unwrap_err();
-    assert_eq!((mesh.code, mesh.message.as_str()), ("not_supported", "This asset is a Static Mesh Actor. Bluediff shows Blueprints, materials and data tables."));
+    assert_eq!((mesh.code, mesh.message.as_str()), ("not_supported", "This asset is a Static Mesh Actor. Bluediff shows Blueprints, materials, data tables and data assets."));
     let whole = std::fs::read(assets().join("5.2_BP_Enemy.uasset")).unwrap();
     assert_eq!(code(&whole[..2000]), "damaged");
     // Packaged files have zeros in place of the versions.
@@ -344,4 +344,76 @@ fn widgets_with_their_bindings_and_animations() {
     let m = load("5.5_WBP_HUD.uasset");
     assert_eq!(table(&m, "View models")[0], ["MVVM_MyGameViewModel", "MVVM_MyGameViewModel", "Resolver"]);
     assert!(table(&m, "View bindings").contains(&vec!["InGameTimer.Text", "MVVM_MyGameViewModel.InGameTimerSecRemain [OneWayToDestination]"]));
+}
+
+#[test]
+fn structures() {
+    let m = load("5.4_S_InventoryItem.uasset");
+    assert_eq!((m.class.as_str(), m.tables[0].columns.join(" ").as_str()), ("UserDefinedStruct", "Name Type Default Settings"));
+    let fields = table(&m, "Fields");
+    assert_eq!(fields[1], ["Inventory Item Quantity", "int", "1", ""]);
+    assert_eq!(fields[2], ["Inventory Item Type", "E_InventoryItemType", "NewEnumerator0", ""]);
+    // The ID stays the same when a field gets another name.
+    assert!(m.tables[0].rows.iter().all(|r| r.id.len() == 32));
+}
+
+#[test]
+fn enumerations() {
+    let m = load("5.4_E_DamageType.uasset");
+    assert_eq!(m.tables[0].columns, ["Name", "Number", "Internal name", "Tooltip"]);
+    assert_eq!(table(&m, "Values"), [["Physical", "0", "NewEnumerator0", ""], ["Elemental", "1", "NewEnumerator1", ""]]);
+}
+
+#[test]
+fn curves() {
+    // The last key has the value 0, which looked like the start of a list of properties.
+    let m = load("5.3_Sedan_TorqueCurve.uasset");
+    let keys = table(&m, "Keys");
+    assert_eq!((keys.len(), &keys[0][..3], &keys[4][..3]), (5, &["1000.0", "0.5", "Linear"][..], &["7000.0", "0.0", "Linear"][..]));
+
+    let m = load("5.0_JapaneseMapleLeafCurveBase.uasset");
+    let keys = table(&m, "Keys");
+    let count = |curve: &str| keys.iter().filter(|k| k[0] == curve).count();
+    assert_eq!([count("Red"), count("Green"), count("Blue"), count("Alpha")], [9, 25, 1, 0]);
+    // Tangents are only there when somebody set them.
+    assert_eq!(keys[0], ["Red", "0.0", "0.0", "Linear", "", ""]);
+    assert_eq!(keys[10], ["Green", "0.11", "0.12", "Cubic (user)", "0.0", "0.0"]);
+
+    let m = load("5.4_CT_Damage.uasset");
+    assert_eq!(m.tables[0].columns, ["Row", "Interpolation", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    assert_eq!(table(&m, "Rows")[0][..4], ["Curve", "Linear", "100.0", "200.0"]);
+}
+
+#[test]
+fn data_assets() {
+    // The class is a Blueprint, with maps, and an object of its own.
+    let m = load("5.4_DA_Sword.uasset");
+    let settings = table(&m, "Settings");
+    let value = |name: &str| settings.iter().find(|r| r[0] == name).unwrap_or_else(|| panic!("no {name}"))[1];
+    assert_eq!(value("Class"), "PDA_Weapon");
+    assert_eq!(value("DT[0]"), "DataDrivenInputAction");
+    assert_eq!(value("DT[0].InputTriggerEvent"), "ETriggerEvent::Triggered");
+    assert_eq!(value("Equipment Ability Input[0].AbilityTags").lines().count(), 4);
+    // The key of a map is not the place in a list.
+    assert_eq!(value("Enhance Rank[key 1].EnhanceableRankAsset").lines().count(), 2);
+
+    // The class is in C++, and its objects have objects.
+    let m = load("5.9_DA_Settings_Audio.uasset");
+    assert!(table(&m, "Settings").iter().any(|r| r[..] == ["Sections[0].Settings[0].Fragments[0]", "BPF_SettingDescription"]));
+    let m = load("5.8_IMC_Default.uasset");
+    assert!(table(&m, "Settings").iter().any(|r| r[..] == ["DefaultKeyMappings.Mappings[12].Modifiers[0]", "InputModifierNegate"]));
+    let m = load("5.6_MPC_Grass.uasset");
+    assert!(table(&m, "Settings").iter().all(|r| !r[0].ends_with("Id")));
+}
+
+/// Settings that the parser could not read would show as "<undecoded …>".
+#[test]
+fn every_value_is_read() {
+    for (name, _, m) in supported() {
+        for t in &m.tables {
+            for r in &t.rows {
+                assert!(!r.cells.iter().any(|c| c.contains("<undecoded")), "{name}, {}: {:?}", t.title, r.cells);
+            }
+        }
+    }
 }

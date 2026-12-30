@@ -4,6 +4,7 @@
 import type { Graph, Model, Node, Pin } from '../model';
 import { diffModels, diffNode, graphKeys, linkNested, matchPins, pair, pairNodes, pinKey, pinName, sameValue } from './diff';
 import type { Change, GraphDiff, LinkDiff, LinkEnd, ModelDiff, NodeDiff, PinDiff, RowDiff, State, TableDiff, Who } from './diff';
+import { renumber } from './lists';
 import { children, merge as mergeOrder, sameIds, type TreeDiff, type TreeItem } from './tree';
 
 export type { Who };
@@ -90,9 +91,11 @@ export interface Conflict {
 export function mergeModels(base: Model | undefined, ours: Model, theirs: Model, names: Names): MergeDiff {
   const from: Model = base ?? { ...theirs, graphs: [], widgets: [], tables: [], blueprint: undefined };
   // The same thing has the same ID in the three versions from here on.
-  const own = align(ours, from);
-  const other = align(align(theirs, from), own);
-  const [a, b] = [diffModels(from, own), diffModels(from, other)];
+  // The items of lists get the numbers that they have in the common ancestor, or without one, on the other side.
+  const numbered = (model: Model, to: Model) => model.tables?.map((t) => renumber(t, to.tables?.find((x) => x.title === t.title)));
+  const own = { ...align(ours, from), tables: base ? numbered(ours, base) : ours.tables };
+  const other = { ...align(align(theirs, from), own), tables: numbered(theirs, base ?? ours) };
+  const [a, b] = [diffModels(from, own, true), diffModels(from, other, true)];
 
   const byKey = (d: ModelDiff) => new Map(d.graphs.map((g) => [g.key, g]));
   const graphs = pair(byKey(a), byKey(b)).map(([, o, t]) => mergeGraph(o, t, names));

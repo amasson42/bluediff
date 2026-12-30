@@ -2,7 +2,7 @@
 
 import { pinName, sameValue, type Change, type GraphDiff, type LinkDiff, type ModelDiff, type NodeDiff, type State, type TableDiff } from '../diff/diff';
 import type { TreeDiff, TreeItem } from '../diff/tree';
-import type { Entry } from '../model';
+import type { Entry, Model } from '../model';
 import { el } from './dom';
 import { cut } from './layout';
 import { closeWidget, colored, createShell, drawRows, drawTree, goToWidget, graphName, heading, KINDS, line, short, shortPair, sign, table, WORDS, type ViewerOptions } from './shell';
@@ -186,6 +186,8 @@ function notes(diff: ModelDiff): string[] {
     if (model.newerThanSupported) out.push(`${version} was saved by a newer engine than Bluediff knows. Some parts may be missing.`);
     out.push(...model.warnings.map((w) => `${version}: ${w}`));
   }
+  const empty = (model: Model | undefined) => !model || !(model.blueprint || model.graphs.length || model.widgets?.length || model.tables?.length);
+  if (empty(diff.before) && empty(diff.after)) return [...out, 'This asset is empty.'];
   const nothing = !diff.single && diff.graphs.every((g) => g.state === 'same') && !diff.tables.some(countRows) && !diff.tree?.items.some((w) => w.state !== 'same');
   if (nothing) out.push('No difference in what Bluediff shows. The change is in a part that it does not read, such as a thumbnail or what the editor remembers.');
   return out;
@@ -235,7 +237,9 @@ function drawTable(t: TableDiff): HTMLElement {
     else {
       // Long lists of settings: only the lines that are different.
       const [b, a] = [(before ?? '').split('\n'), (after ?? '').split('\n')];
-      box.append(...values(b.filter((x) => !a.includes(x)).join('\n'), a.filter((x) => !b.includes(x)).join('\n')));
+      const [old, now] = [b.filter((x) => !a.includes(x)).join('\n'), a.filter((x) => !b.includes(x)).join('\n')];
+      // The same lines in another order: all of them.
+      box.append(...(old === now ? values(before, after) : values(old, now)));
     }
     return el('td', { className: state }, box);
   };

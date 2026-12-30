@@ -258,7 +258,7 @@ test('the page itself cannot run WebAssembly, only the worker can', async ({ pag
 
 test('says why a file has no graph', async ({ page }) => {
   await open(page, '5.7_Actor.uasset');
-  await expect(error(page)).toContainText('This asset is a Static Mesh Actor. Bluediff shows Blueprints, materials and data tables.');
+  await expect(error(page)).toContainText('This asset is a Static Mesh Actor. Bluediff shows Blueprints, materials, data tables and data assets.');
 
   await page.locator('#before').setInputFiles([
     { name: 'pointer.uasset', mimeType: '', buffer: Buffer.from('version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 5\n') },
@@ -409,6 +409,42 @@ test('shows materials, their instances and data tables', async ({ page }) => {
   await choose(page, '5.7_DT_GameDifficulty_v1.uasset', '5.7_DT_GameDifficulty.uasset');
   await expect(page.locator('tr.removed')).toContainText('Vanilla Difficulty');
   await expect(page.locator('tbody tr')).toHaveCount(4);
+});
+
+test('shows data assets, structures, enumerations and curves', async ({ page }) => {
+  await open(page, '5.5_DA_UI.uasset', '5.6_DA_UI.uasset');
+  await expect(page.locator('tr.added')).toHaveCount(4);
+  await expect(page.locator('tr.removed')).toHaveCount(4);
+  await expect(page.locator('tr.changed')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear' }).click();
+
+  await choose(page, '5.4_S_InventoryItem_v1.uasset', '5.4_S_InventoryItem.uasset');
+  await expect(page.locator('tr.changed', { hasText: 'Inventory Item XP' }).locator('del')).toHaveText('Inventory Item Enhance');
+  await page.getByRole('button', { name: 'Clear' }).click();
+
+  await choose(page, '5.4_E_DamageType_v1.uasset', '5.4_E_DamageType.uasset');
+  await expect(page.locator('tr.changed').locator('ins')).toHaveText('Elemental');
+  await page.getByRole('button', { name: 'Clear' }).click();
+
+  await choose(page, '5.0_JapaneseMapleLeafCurveBase.uasset');
+  await expect(page.locator('tbody tr')).toHaveCount(35);
+});
+
+test('lists in a cell, and an asset that is empty', async ({ page }) => {
+  const asset = (value: string) => ({ ...load('5.4_DA_Sword'), tables: [{ title: 'Settings', columns: ['Name', 'Value'], rows: [{ id: 'Tags', cells: ['Tags', value] }] }] });
+  await fakeModels(page, asset('Red\nGreen'), asset('Red\nBlue\nGreen'));
+  await open(page, ...notification);
+  await expect(page.locator('tr.changed ins')).toHaveText('Blue');
+  await page.getByRole('button', { name: 'Clear' }).click();
+  // Only the order: all the lines.
+  await fakeModels(page, asset('Red\nGreen'), asset('Green\nRed'));
+  await choose(page, ...notification);
+  await expect(page.locator('tr.changed del')).toHaveText('Red\nGreen');
+  await page.getByRole('button', { name: 'Clear' }).click();
+
+  await fakeModels(page, { ...asset(''), tables: undefined }, { ...asset(''), tables: undefined });
+  await choose(page, ...notification);
+  await expect(page.locator('.note')).toContainText(['This asset is empty.']);
 });
 
 test('a table with thousands of rows opens fast, with its changes first', async ({ page }) => {

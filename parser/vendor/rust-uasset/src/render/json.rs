@@ -131,7 +131,7 @@ impl J<'_> {
         let _ = write!(s, "\"properties\":{}", self.props(&o.properties));
         for x in &o.extras {
             match x {
-                Extra::DataTable(rows) => {
+                Extra::DataTable(rows) | Extra::CurveTable(rows) => {
                     let parts: Vec<String> = rows.iter().map(|(n, p)| format!("{}:{}", quote(n), self.props(p))).collect();
                     let _ = write!(s, ",\"rows\":{{{}}}", parts.join(","));
                 }

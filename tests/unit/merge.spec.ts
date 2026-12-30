@@ -272,6 +272,7 @@ test('real changes: one side alone, both the same, and the sides swapped', () =>
   const pairs = [
     ['5.6_WBP_Notification_v1', '5.6_WBP_Notification'], ['5.8_WBP_HomeScreen_v1', '5.8_WBP_HomeScreen'], ['5.1_ABP_Bomber', '5.2_ABP_Bomber'], ['5.5_WBP_HUD_v1', '5.5_WBP_HUD'],
     ['5.5_M_WindLeafSprite_v1', '5.5_M_WindLeafSprite'], ['5.7_MI_Bomb_Blue_v1', '5.7_MI_Bomb_Blue'], ['5.7_DT_GameDifficulty_v1', '5.7_DT_GameDifficulty'], ['5.4_DT_Weather_v1', '5.4_DT_Weather'],
+    ['5.4_S_InventoryItem_v1', '5.4_S_InventoryItem'], ['5.4_E_DamageType_v1', '5.4_E_DamageType'], ['5.8_IMC_Default_v1', '5.8_IMC_Default'], ['5.5_DA_UI', '5.6_DA_UI'],
   ] as const;
   const swap = (who?: string) => (who === 'ours' ? 'theirs' : who === 'theirs' ? 'ours' : who);
   const all = (d: MergeDiff, turn = (who?: string) => who) => [

@@ -1,6 +1,6 @@
 # Bluediff parser
 
-Reads a Blueprint, a material or a data table from memory and returns its graphs, widgets and tables as JSON. The format is in [src/model.rs](src/model.rs).
+Reads a Blueprint, a material, a data table or a data asset from memory and returns its graphs, widgets and tables as JSON. The format is in [src/model.rs](src/model.rs).
 
 ```sh
 cargo test --release                                      # all tests

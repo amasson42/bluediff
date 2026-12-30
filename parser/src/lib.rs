@@ -1,6 +1,7 @@
 //! Reads an Unreal Engine asset from memory and returns the model that Bluediff compares and draws.
 
 mod convert;
+mod data;
 mod material;
 pub mod model;
 mod names;

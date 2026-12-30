@@ -8,7 +8,7 @@ export interface Model {
   newerThanSupported: boolean;
   package: string;
   name: string;
-  /** Asset class: "Blueprint", "WidgetBlueprint", "Material", "DataTable"... */
+  /** Asset class: "Blueprint", "WidgetBlueprint", "Material", "DataTable", "UserDefinedStruct"... */
   class: string;
   blueprint?: Blueprint;
   graphs: Graph[];

@@ -1,6 +1,6 @@
 # Bluediff — design specification
 
-Dec 9, 2026 · updated Dec 28, 2026 · @Arthur
+Dec 9, 2026 · updated Dec 30, 2026 · @Arthur
 
 Bluediff shows Blueprint changes as graphs, inside the pull request and commit pages of a self-hosted git forge. This spec covers v0, the first release, shipped as a beta. The task lists are in [milestones/](milestones/README.md).
 
@@ -74,7 +74,7 @@ The parser stays at a fixed version. It passed its first test on 74 public Bluep
 | UI widgets | Tree diff of the widgets, tables of the bindings and animations | Milestone 7 |
 | Materials and material functions | Graph diff | Milestone 7 |
 | Material instances, data tables | Table diff | Milestone 7 |
-| Data assets, structs, enums, curves | Table diff | Later |
+| Data assets, structs, enums, curves, curve tables | Table diff | Milestone 9 |
 | Textures | Before and after image | Later |
 | Maps and anything else | Not handled | — |
 
@@ -91,7 +91,7 @@ The parser gives the viewer a model that does not depend on the engine version:
 - **Pin:** ID, name, direction, type, default value, hidden or not, links to other pins.
 - **Blueprint:** parent class, variables, components, class defaults. Other assets do not have it.
 - **Widget:** ID, name, class, parent, settings of its place in the parent, own settings.
-- **Table:** columns and rows. Used for data tables, material parameters, widget bindings and animations.
+- **Table:** columns and rows. Used for data tables, material parameters, widget bindings and animations, and for all that is in a data asset, a structure, an enumeration or a curve.
 
 Rules:
 
@@ -101,6 +101,8 @@ Rules:
 - A graph inside a state, a transition or a collapsed node names the node that contains it.
 - Materials store each link once, on the node that receives it, so the parser writes the other end. A material lists its expressions, and the list can miss some that are used: what the listed ones use is read too, and the rest is left out as unused.
 - A structure is read value by value ("Brush.TintColor"), so that a change names the one value that is different.
+- A project makes data assets of its own classes, and the file does not say what a class is made from. So the content decides: an asset that only has settings, all of them read, is shown as a table. One that also has a graph or a timeline is not, because the table would hide it.
+- The settings of a data asset include those of the objects inside it, one line for each value.
 - In Blueprints, every link is stored on both of its ends. If the two ends disagree, show the graph with a warning.
 
 ## Diff
@@ -112,6 +114,8 @@ Rules:
 - Variables, components and class defaults are compared as before and after tables.
 - Match widgets by ID, or by name when an engine does not store IDs. When one widget moves, only that one is marked, not those after it.
 - Match table rows by name, and columns by name. A new column is one change, not one for each row. Another order of the columns is not a change.
+- Match the fields of a structure by ID, and the values of an enumeration by internal name.
+- Match the items of a list by what they contain, not by their number. Two items that are the same count more than two that are close. An item that moved is shown as removed and added. For a conflict, the items of each side are matched with those of the common ancestor.
 - A change in a nested graph marks each node that leads to it.
 
 ### Two sides and their common ancestor

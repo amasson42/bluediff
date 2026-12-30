@@ -21,7 +21,7 @@ const lines = (changes: Change[]) => changes.map(({ key: _, ...line }) => line);
 const find = (m: Model, text: string) => m.graphs.flatMap((g) => g.nodes).find((n) => n.title === text)!;
 
 test('a file compared with itself has no change', () => {
-  for (const name of ['5.2_BP_Enemy', '5.6_BP_VRPawn', '5.9_WBP_SettingEntry_Slider', '5.9_BP_Actor_Default_Variables', '5.3_ABP_Boss', '5.4_MF_Weather', '5.5_WBP_HUD', '5.8_M_Decal', '5.8_DT_Products']) {
+  for (const name of ['5.2_BP_Enemy', '5.6_BP_VRPawn', '5.9_WBP_SettingEntry_Slider', '5.9_BP_Actor_Default_Variables', '5.3_ABP_Boss', '5.4_MF_Weather', '5.5_WBP_HUD', '5.8_M_Decal', '5.8_DT_Products', '5.0_JapaneseMapleLeafCurveBase', '5.4_CT_Damage', '5.4_DA_Sword', '5.4_S_InventoryItem', '5.4_E_DamageType', '5.9_DA_Settings_Audio']) {
     const d = diffModels(load(name), load(name));
     expect(d.graphs.filter((g) => g.state !== 'same' || g.links.some((l) => l.state !== 'same'))).toEqual([]);
     expect(d.graphs.flatMap((g) => g.nodes).filter((n) => n.insideChanged)).toEqual([]);
@@ -246,4 +246,20 @@ test('material instances and data tables in a real project', () => {
   // The columns of this structure were put in another order, which is not a change.
   const weather = diffModels(load('5.4_DT_Weather_v1'), load('5.4_DT_Weather'));
   expect(rows(weather, 'Rows').map((r) => [r.state, r.cells[0]!.after])).toEqual([['changed', 'Clear']]);
+});
+
+test('structures, enumerations and data assets in real projects', () => {
+  const show = (d: ModelDiff, name: string) => rows(d, name).map((r) => `${r.state} ${r.cells.filter((c, i) => !i || c.before !== c.after).map((c) => (c.before === c.after ? c.after : [c.before, c.after].filter((v) => v !== undefined).join(' → '))).join(': ')}`);
+  // The new name of a field is a change of that field.
+  expect(show(diffModels(load('5.4_S_InventoryItem_v1'), load('5.4_S_InventoryItem')), 'Fields')).toEqual([
+    'changed Inventory Item Quantity: 0 → 1', 'changed Inventory Item Level: 0 → 1', 'changed Inventory Item Enhance → Inventory Item XP', 'added Inventory Item Rank: int: 1: ',
+  ]);
+  expect(show(diffModels(load('5.4_E_DamageType_v1'), load('5.4_E_DamageType')), 'Values')).toEqual(['changed Magical → Elemental']);
+  // Another key for the same action, with an object of its own.
+  const keys = show(diffModels(load('5.8_IMC_Default_v1'), load('5.8_IMC_Default')), 'Settings');
+  expect(keys).toContain('added DefaultKeyMappings.Mappings[12].Key.KeyName: Mouse2D');
+  expect(keys.every((k) => k.startsWith('added DefaultKeyMappings.Mappings[12].'))).toBe(true);
+  // One widget of the list went from the second place to the last: the others are not changed.
+  const ui = show(diffModels(load('5.5_DA_UI'), load('5.6_DA_UI')), 'Settings');
+  expect([...new Set(ui.map((l) => l.replace(/\..*/, '')))]).toEqual(['added AllWidgetData[5]', 'removed AllWidgetData[1]']);
 });

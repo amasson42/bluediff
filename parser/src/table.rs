@@ -36,7 +36,7 @@ pub fn tables(src: &Source, o: &Object) -> Vec<Table> {
 }
 
 /// A value on one line, or a structure with one line for each value in it.
-fn cell(src: &Source, v: &Value) -> String {
+pub fn cell(src: &Source, v: &Value) -> String {
     let mut entries = vec![];
     src.flatten(String::new(), v, &mut entries);
     match entries.as_slice() {

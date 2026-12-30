@@ -1,6 +1,7 @@
 // Compares two versions of an asset. Works on the model only: nothing here knows about the page.
 
 import type { Component, Entry, Graph, Model, Node, Pin, Table, Variable } from '../model';
+import { renumber } from './lists';
 import { readable } from './names';
 import { diffWidgets, type TreeDiff } from './tree';
 
@@ -111,7 +112,8 @@ const IGNORED = new Set([
   'bMadeAfterOverridePinRemoval',
 ]);
 
-export function diffModels(before: Model | undefined, after: Model | undefined): ModelDiff {
+/** `numbered`: the lists in the settings already have the same numbers in both versions. */
+export function diffModels(before: Model | undefined, after: Model | undefined, numbered = false): ModelDiff {
   const single = !before || !after;
   const old = single ? undefined : before;
   const now = after ?? before;
@@ -122,7 +124,7 @@ export function diffModels(before: Model | undefined, after: Model | undefined):
   const rank = (g: GraphDiff) => ['changed', 'added', 'removed', 'moved', 'same'].indexOf(g.state);
   // `sort` keeps the order of equal items.
   graphs.sort((x, y) => rank(x) - rank(y));
-  return { single, before, after, graphs, tree: diffWidgets(old?.widgets, now.widgets, single), tables: tables(old, now, single) };
+  return { single, before, after, graphs, tree: diffWidgets(old?.widgets, now.widgets, single), tables: tables(old, now, single, numbered) };
 }
 
 /** Tells each node which graphs are inside it. */
@@ -335,8 +337,8 @@ function linksOf(graph: Graph | undefined, pinId: (pin: Pin) => string): Map<str
   return out;
 }
 
-function tables(before: Model | undefined, after: Model, single: boolean): TableDiff[] {
-  const own = pair(tableMap(before), tableMap(after)).map(([, b, a]) => diffTable(b, a, single));
+function tables(before: Model | undefined, after: Model, single: boolean, numbered: boolean): TableDiff[] {
+  const own = pair(tableMap(before), tableMap(after)).map(([, b, a]) => diffTable(b && !numbered ? renumber(b, a) : b, a, single));
   const b = before?.blueprint;
   const a = after.blueprint;
   const text = (list: Entry[]) => list.map((e) => `${e.name} = ${e.value}`);
