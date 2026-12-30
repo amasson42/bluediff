@@ -1,0 +1,31 @@
+{
+  "name": "bluediff",
+  "displayName": "Bluediff",
+  "description": "Shows Unreal Engine assets as graphs, also in the diffs of Source Control",
+  "version": "0.1.0",
+  "publisher": "amasson42",
+  "license": "0BSD",
+  "private": true,
+  "repository": { "type": "git", "url": "https://github.com/amasson42/bluediff.git", "directory": "vscode" },
+  "engines": { "vscode": "^1.100.0" },
+  "categories": ["Visualization", "SCM Providers"],
+  "main": "./extension.js",
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": "limited", "description": "Git LFS is not run in a workspace that is not trusted." },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "bluediff.asset",
+        "displayName": "Bluediff",
+        "selector": [{ "filenamePattern": "*.uasset" }, { "filenamePattern": "*.umap" }],
+        "priority": "default"
+      }
+    ]
+  },
+  "devDependencies": {
+    "@types/vscode": "1.100.0"
+  }
+}
