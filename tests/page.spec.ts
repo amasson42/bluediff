@@ -462,10 +462,12 @@ test('shows both pictures of a texture, and what is different', async ({ page })
 test('behavior trees: links from top to bottom, and what is inside a node', async ({ page }) => {
   await open(page, '4.27_BT_Enemy1_v1.uasset', '4.27_BT_Enemy1.uasset');
   await expect(page.locator('.summary')).toContainText('BehaviorTree');
-  const box = async (name: string) => (await page.locator('.node', { hasText: name }).first().boundingBox())!;
-  const link = (await page.locator('.link.t-tree').first().boundingBox())!;
-  const root = await box('Root');
-  expect(Math.abs(link.y - root.y - root.height)).toBeLessThan(10);
+  // Both places at the same moment: the graph gets its zoom in the first frame.
+  const gap = () => page.locator('.pane').first().evaluate((pane) => {
+    const root = [...pane.querySelectorAll('.node')].find((n) => n.textContent!.includes('Root'))!;
+    return Math.abs(pane.querySelector('.link.t-tree')!.getBoundingClientRect().top - root.getBoundingClientRect().bottom);
+  });
+  await expect.poll(gap).toBeLessThan(10);
   await page.getByRole('button', { name: 'Clear' }).click();
 
   const tree = load('5.2_BT_Enemy');
