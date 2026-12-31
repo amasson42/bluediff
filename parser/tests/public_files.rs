@@ -538,6 +538,27 @@ fn niagara() {
     assert!(velocity.properties.iter().any(|p| p.name == "ConeVelocityDistribution.Min" && p.value == "100.0"));
 }
 
+#[test]
+fn pcg_graphs() {
+    let m = load("5.6_PCG_Grass_GPU.uasset");
+    let g = &m.graphs[0];
+    assert_eq!((m.class.as_str(), m.graphs.len(), g.nodes.len()), ("PCGGraph", 1, 45));
+    assert!(table(&m, "Parameters").contains(&vec!["NearDensity", "16.0"]));
+    assert!(g.nodes.iter().any(|n| n.title == "Get GrassExclusionTexture"));
+    // Each edge is on both of its pins.
+    let ends: Vec<(&str, &str, bool, &Vec<_>)> = g.nodes.iter().flat_map(|n| n.pins.iter().map(|p| (n.id.as_str(), p.id.as_str(), p.output, &p.links))).collect();
+    assert_eq!(ends.iter().filter(|e| e.2).map(|e| e.3.len()).sum::<usize>(), 48);
+    for (node, pin, output, links) in &ends {
+        for l in links.iter() {
+            let other = ends.iter().find(|e| e.0 == l.node && e.1 == l.pin).unwrap();
+            assert!(other.2 != *output && other.3.iter().any(|b| b.node == *node && b.pin == *pin));
+        }
+    }
+    // Pins that only replace a setting are not in the way.
+    let spawner = g.nodes.iter().find(|n| n.title == "Static Mesh Spawner").unwrap();
+    assert!(spawner.pins.iter().filter(|p| p.links.is_empty() && !p.output && p.name != "In").all(|p| p.advanced));
+}
+
 /// Settings that the parser could not read would show as "<undecoded …>".
 #[test]
 fn every_value_is_read() {

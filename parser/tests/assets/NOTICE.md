@@ -23,7 +23,7 @@ These files come from public projects and keep their own licenses. The number in
 | `5.5_M_WindLeafSprite`, `5.5_M_WindLeafSprite_v1` | [momnus/WindField](https://github.com/momnus/WindField) | MIT, Copyright (c) 2026 Pavel Rybakov |
 | `5.6_DT_Maps` | [Genialmanos/NativeDeepRL](https://github.com/Genialmanos/NativeDeepRL) | MIT, Copyright (c) 2026 Génialmanos |
 | `5.6_BP_VRPawn`, `5.6_WBP_Notification`, `5.6_WBP_Notification_v1` | [IGL5/UAVisualizer_VR](https://github.com/IGL5/UAVisualizer_VR) | Apache-2.0 |
-| `5.6_MPC_Grass` | [tempo-sim/Tempo](https://github.com/tempo-sim/Tempo) | Apache-2.0 |
+| `5.6_MPC_Grass`, `5.6_PCG_Grass_GPU` | [tempo-sim/Tempo](https://github.com/tempo-sim/Tempo) | Apache-2.0 |
 | `5.7_WBP_FriendEntry` | [guillemalqueza/Multiplayer-Social-Framework-Sample](https://github.com/guillemalqueza/Multiplayer-Social-Framework-Sample) | MIT, Copyright (c) 2026 Guillem Alqueza Mayench |
 | `5.8_DT_Products` | [ONE-store/onesdk_unreal](https://github.com/ONE-store/onesdk_unreal) | Apache-2.0 |
 | `5.6_NS_Damage` | [Teivrim/UE-Gameplay-Kit](https://github.com/Teivrim/UE-Gameplay-Kit) | MIT, Copyright (c) 2026 TEIVRIM |

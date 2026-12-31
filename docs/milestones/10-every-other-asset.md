@@ -11,7 +11,7 @@
 - [x] Animation montages, blend spaces and other compositions: sections, segments, notifies, axes and samples
 - [x] Control rigs: graphs and functions, with the value of each pin
 - [x] Niagara effects: emitters, modules and graphs
-- [ ] PCG graphs
+- [x] PCG graphs, with their parameters
 - [ ] MetaSounds: graph
 - [ ] Level sequences: tracks, sections and keys
 - [ ] Meshes, skeletons, animation sequences, sounds and any other kind: settings and preview image

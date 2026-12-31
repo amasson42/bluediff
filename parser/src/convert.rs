@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{actor, anim, data, editor_graph, image, material, names, niagara, rig, state_tree, table, widget};
+use crate::{actor, anim, data, editor_graph, image, material, names, niagara, pcg, rig, state_tree, table, widget};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -50,7 +50,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         .or_else(|| find(&|o| material::is_material(&o.class) || table::rows(o).is_some()))
         .or_else(|| find(&image::is_texture))
         .or_else(|| find(&|o| editor_graph::find(&src, o).is_some()))
-        .or_else(|| find(&|o| state_tree::is_state_tree(o) || anim::is_anim(o) || niagara::is_niagara(o)))
+        .or_else(|| find(&|o| state_tree::is_state_tree(o) || anim::is_anim(o) || niagara::is_niagara(o) || pcg::is_pcg(o)))
         .or_else(|| find(&|o| data::is_data(&src, o)))
         .ok_or_else(|| ReadError::new("not_supported", unsupported(&src)))?;
     if pkg.uses_unversioned_properties() || pkg.is_filter_editor_only() {
@@ -84,6 +84,8 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
     } else if niagara::is_niagara(main) {
         let graphs = src.only_graphs(niagara::graphs(&src, main), &mut warnings);
         Content { graphs, widgets: niagara::tree(&src, main), tree_title: "Modules", tables: niagara::tables(&src, main), ..Default::default() }
+    } else if pcg::is_pcg(main) {
+        Content { graphs: pcg::graphs(&src), tables: pcg::tables(&src, main), ..Default::default() }
     } else if anim::is_anim(main) {
         Content { tables: anim::tables(&src, main), ..Default::default() }
     } else if image::is_texture(main) {

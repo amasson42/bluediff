@@ -507,6 +507,19 @@ test('Niagara: the modules of each emitter with their inputs', async ({ page }) 
   await expect(page.locator('.details')).toContainText('Z=-980.0');
 });
 
+test('PCG graphs: a setting of a node and a parameter', async ({ page }) => {
+  const old = load('5.6_PCG_Grass_GPU');
+  const model = structuredClone(old);
+  const maths = model.graphs[0]!.nodes.find((n) => n.subtitle === 'Multiply')!;
+  maths.subtitle = 'Divide';
+  maths.properties!.find((p) => p.name === 'Operation')!.value = 'EPCGMetadataMathsOperation::Divide';
+  await fakeModels(page, old, model);
+  await open(page, ...notification);
+  await expect(page.locator('.node.changed')).toHaveCount(2);
+  await page.locator('.node.changed').first().click();
+  await expect(page.locator('.details')).toContainText('Operation::Divide');
+});
+
 test('lists in a cell, and an asset that is empty', async ({ page }) => {
   const asset = (value: string) => ({ ...load('5.4_DA_Sword'), tables: [{ title: 'Settings', columns: ['Name', 'Value'], rows: [{ id: 'Tags', cells: ['Tags', value] }] }] });
   await fakeModels(page, asset('Red\nGreen'), asset('Red\nBlue\nGreen'));

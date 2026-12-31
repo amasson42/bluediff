@@ -10,6 +10,7 @@ mod material;
 pub mod model;
 mod names;
 mod niagara;
+mod pcg;
 mod rig;
 mod state_tree;
 mod table;
