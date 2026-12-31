@@ -78,15 +78,16 @@ for (const r of [game, lfs]) {
       await expect(merged.locator('.node.added')).toHaveCount(3);
     });
 
-    test('a data table, a data asset, a string table, a UI widget, and a kind that is not supported', async ({ page }) => {
+    test('a data table, a data asset, a string table, an actor, a UI widget, and a kind that is not supported', async ({ page }) => {
       await page.goto(`${r.repo}/commit/${r.commits.mesh}`);
       await expect((await openGraph(page, 'Content/DT_Difficulty.uasset')).locator('tr.removed')).toContainText('Vanilla Difficulty');
       await expect((await openGraph(page, 'Content/DA_UI.uasset')).locator('tr.added')).toHaveCount(4);
       await expect((await openGraph(page, 'Content/ST_Menu.uasset')).locator('tr.added')).toContainText('お気に入り');
+      await expect((await openGraph(page, 'Content/__ExternalActors__/Map/0/AB/0Q1ZK3VXJ5.uasset')).locator('tr.changed')).toContainText('Z=95.0');
       await expect((await openGraph(page, 'Content/WBP_HUD.uasset')).locator('.widget.removed')).toHaveCount(21);
-      const name = 'Content/SM_Rock.uasset';
+      const name = 'Content/BT_Old.uasset';
       await openGraph(page, name);
-      await expect(file(page, name).getByRole('status')).toHaveText('This asset is a Static Mesh Actor. Bluediff shows Blueprints, materials, data tables and data assets.');
+      await expect(file(page, name).getByRole('status')).toHaveText('There is no asset here any more, only a link to its new place: /Game/DialogueSystem/Blueprints/Dialogues/DialogueGraphs/BT_Dialogue_01.BT_Dialogue_01.');
       await expect(notShown(page, name)).toBeVisible();
     });
   });

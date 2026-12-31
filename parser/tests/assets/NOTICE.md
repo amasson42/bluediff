@@ -5,6 +5,7 @@ These files come from public projects and keep their own licenses. The number in
 | Files | Source | License |
 | --- | --- | --- |
 | `*_BP_Actor_Empty`, `5.0_BP_Actor_Simple`, `5.7_Actor`, `5.9_BP_Actor_Default_Variables` (`.uasset` and `.txt`) | [blueprintue/uasset-reader-js](https://github.com/blueprintue/uasset-reader-js) | MIT, Copyright (c) 2023 blueprintUE |
+| `4.27_Redirector` (`BT_Dialogue` in the project) | [gerlogu/GraphDialogueSystem](https://github.com/gerlogu/GraphDialogueSystem) | MIT, Copyright (c) 2022 Germán López |
 | `5.0_BP_Arduino_Comm`, `5.1_BP_SerialCom` (`BP_SerialCom_v4_UE510` in the project) | [videofeedback/Unreal_Engine_SerialCOM_Plugin](https://github.com/videofeedback/Unreal_Engine_SerialCOM_Plugin) | MIT, Copyright (c) 2015 v1 FusionLabz/Gryzly32 (UE4Duino), 2017-2020 v2 Rodrigo Villani Pereira (UE4Duino), 2021-2022 v3 Ramiro Montes De Oca (SerialCOM) fork of (UE4Duino 2.2.5), 2022 v4 Ramiro Montes De Oca (SerialCOM) |
 | `5.0_wbp_FeatureID` | [Esri/arcgis-maps-sdk-unreal-engine-samples](https://github.com/Esri/arcgis-maps-sdk-unreal-engine-samples) | Apache-2.0 |
 | `5.0_JapaneseMapleLeafCurveBase` | [EmbarrassingMoment/ProceduralDrawingMaterialSamples](https://github.com/EmbarrassingMoment/ProceduralDrawingMaterialSamples) | MIT, Copyright (c) 2022 EmbarrassingMoment(くろれきし) |
@@ -24,7 +25,7 @@ These files come from public projects and keep their own licenses. The number in
 | `5.8_DT_Products` | [ONE-store/onesdk_unreal](https://github.com/ONE-store/onesdk_unreal) | Apache-2.0 |
 | `5.8_M_Decal`, `5.8_MF_Foliage` | [BxKangKi/ShaderLibrary](https://github.com/BxKangKi/ShaderLibrary) | MIT, Copyright (c) 2025 Kiyeon Kang |
 | `5.8_WBP_AnimTest` | [tera8m4/rust-uasset](https://github.com/tera8m4/rust-uasset) | MIT-0, Copyright 2025 tera8 |
-| `5.8_IMC_Default`, `5.8_IMC_Default_v1`, `5.8_WBP_HomeScreen`, `_v1` to `_v3` | [JeongJongMun/EasySession](https://github.com/JeongJongMun/EasySession) | MIT, Copyright (c) 2026 Langerak |
+| `5.8_IMC_Default`, `5.8_IMC_Default_v1`, `5.8_PlayerStart`, `5.8_PlayerStart_v1`, `5.8_WBP_HomeScreen`, `_v1` to `_v3` | [JeongJongMun/EasySession](https://github.com/JeongJongMun/EasySession) | MIT, Copyright (c) 2026 Langerak |
 | `5.9_DA_Settings_Audio`, `5.9_ST_GameSettingQuality`, `5.9_WBP_SettingEntry_Slider` | [Elmarath/ModularGameSettings-Example](https://github.com/Elmarath/ModularGameSettings-Example) | MIT, Copyright (c) 2026 Elmarath |
 
 `5.6_WBP_Notification.txt` is what the Unreal editor copies to the clipboard for all the nodes of that Blueprint, so it has the same source and license.

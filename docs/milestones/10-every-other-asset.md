@@ -1,0 +1,24 @@
+# 10. Every other asset
+
+**Done when:** no changed `.uasset` or `.umap` is only "binary file changed": the page shows what somebody changed in it, and says what it does not compare.
+
+## Assets
+
+- [x] Actors of a level saved in a file each: label, level, place and settings, with a table for each component
+- [ ] Textures: both images, and the settings
+- [ ] Behavior trees: graph, with decorators, services and the settings of each task
+- [ ] State trees: the states, with their tasks, conditions and transitions
+- [ ] Animation montages, blend spaces and other compositions: sections, notifies and samples
+- [ ] Control rigs: graph
+- [ ] Niagara effects: emitters, modules and graphs
+- [ ] PCG graphs
+- [ ] MetaSounds: graph
+- [ ] Level sequences: tracks, sections and keys
+- [ ] Meshes, skeletons, animation sequences, sounds and any other kind: settings and preview image
+- [ ] Maps: the actors in a `.umap`
+
+## Limits
+
+- The file of an actor has a name made of random letters, and the list of files of the forge shows only that. The label of the actor appears when its graph is opened.
+- A folder of the Outliner is a file of its own. An actor only has the ID of its folder.
+- The shape of a landscape is not compared.

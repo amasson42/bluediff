@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use rust_uasset::Asset;
 use rust_uasset::graph;
-use rust_uasset::object::Object;
+use rust_uasset::object::{Extra, Object};
 use rust_uasset::property::{Property, StructValue, Value, clean_field_name};
 use rust_uasset::reader::Guid;
 use rust_uasset::render::{Ctx, Options, blueprint::pin_type_value, property_flags};
@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{data, material, names, table, widget};
+use crate::{actor, data, material, names, table, widget};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -42,44 +42,40 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
     let src = Source { asset, ctx: Ctx { pkg, objs: &asset.objects, opts: &options, covered: HashSet::new() } };
 
     let top = |o: &&Object| pkg.outer_of(o.index) == 0;
-    let main = asset
-        .objects
-        .iter()
-        .filter(top)
-        .find(|o| is_blueprint_class(&o.class))
-        .or_else(|| asset.objects.iter().filter(top).find(|o| material::is_material(&o.class) || table::rows(o).is_some()))
-        .or_else(|| asset.objects.iter().filter(top).find(|o| data::is_data(&src, o)))
-        .ok_or_else(|| {
-            let main = asset.objects.iter().find(|o| pkg.exports[o.index as usize - 1].is_asset);
-            let what = main.map(|o| format!("This asset is a {}.", names::readable(&o.class)));
-            ReadError::new("not_supported", format!("{} Bluediff shows Blueprints, materials, data tables and data assets.", what.as_deref().unwrap_or("This is another kind of asset.")))
-        })?;
+    let find = |is: &dyn Fn(&Object) -> bool| asset.objects.iter().filter(top).find(|o| is(o));
+    let actor = actor::find(&src);
+    // The file of an actor can also hold the meshes and materials that were made for it.
+    let main = actor
+        .or_else(|| find(&|o| is_blueprint_class(&o.class)))
+        .or_else(|| find(&|o| material::is_material(&o.class) || table::rows(o).is_some()))
+        .or_else(|| find(&|o| data::is_data(&src, o)))
+        .ok_or_else(|| ReadError::new("not_supported", unsupported(&src)))?;
     if pkg.uses_unversioned_properties() || pkg.is_filter_editor_only() {
         return Err(ReadError::new("cooked", COOKED));
     }
 
     let mut warnings = vec![];
-    let (mut blueprint, mut graphs, mut widgets) = (None, vec![], vec![]);
-    let tables;
-    if is_blueprint_class(&main.class) {
-        graphs = src.graphs(main, &mut warnings);
-        blueprint = Some(src.blueprint(main));
-        widgets = widget::tree(&src, main, &mut warnings);
-        tables = widget::tables(&src, main);
-    } else {
+    let mut name = src.name(main.index);
+    if !is_blueprint_class(&main.class) && actor.is_none() {
         // These files hold little else, so everything counts.
         for o in &asset.objects {
             warnings.extend(o.errors.iter().map(|e| format!("{}: {e}", src.name(o.index))));
         }
-        if table::rows(main).is_some() {
-            tables = table::tables(&src, main);
-        } else if !material::is_material(&main.class) {
-            tables = data::tables(&src, main);
-        } else {
-            graphs = material::graphs(&src, main);
-            tables = material::tables(&src, main);
-        }
     }
+    let content = if actor.is_some() {
+        name = actor::label(&src, main);
+        warnings.extend(src.unread());
+        Content { tables: actor::tables(&src, main), ..Default::default() }
+    } else if is_blueprint_class(&main.class) {
+        let graphs = src.graphs(main, &mut warnings);
+        Content { graphs, blueprint: Some(src.blueprint(main)), widgets: widget::tree(&src, main, &mut warnings), tables: widget::tables(&src, main) }
+    } else if table::rows(main).is_some() {
+        Content { tables: table::tables(&src, main), ..Default::default() }
+    } else if material::is_material(&main.class) {
+        Content { graphs: material::graphs(&src, main), tables: material::tables(&src, main), ..Default::default() }
+    } else {
+        Content { tables: data::tables(&src, main), ..Default::default() }
+    };
     let v = &pkg.summary.saved_by;
     // Engines built from source can leave the version empty.
     let engine = if v.major == 0 { String::new() } else { format!("{}.{}.{}", v.major, v.minor, v.patch) };
@@ -88,14 +84,35 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         engine,
         newer_than_supported: pkg.ue5() > ue5::LATEST,
         package: pkg.package_path(),
-        name: src.name(main.index),
+        name,
         class: main.class.clone(),
-        blueprint,
-        graphs,
-        widgets,
-        tables,
+        blueprint: content.blueprint,
+        graphs: content.graphs,
+        widgets: content.widgets,
+        tables: content.tables,
         warnings,
     })
+}
+
+/// What a kind of asset fills in.
+#[derive(Default)]
+pub(crate) struct Content {
+    pub blueprint: Option<Blueprint>,
+    pub graphs: Vec<Graph>,
+    pub widgets: Vec<Widget>,
+    pub tables: Vec<Table>,
+}
+
+fn unsupported(src: &Source) -> String {
+    let main = src.asset.objects.iter().find(|o| src.asset.package.exports[o.index as usize - 1].is_asset);
+    match main {
+        Some(o) if o.class == "ObjectRedirector" => {
+            let target = o.extras.iter().find_map(|e| if let Extra::Redirector(i) = e { Some(src.asset.package.obj_path(*i)) } else { None }).unwrap_or_default();
+            format!("There is no asset here any more, only a link to its new place: {target}.")
+        }
+        Some(o) => format!("This asset is a {}, a kind that Bluediff does not show yet.", names::readable(&o.class)),
+        None => "This file holds no asset.".into(),
+    }
 }
 
 fn is_blueprint_class(class: &str) -> bool {
@@ -133,6 +150,15 @@ impl<'a> Source<'a> {
         }
     }
 
+    /// Says which objects have more than settings, such as the points of a mesh: that part is not compared.
+    /// Most components end with a few bytes that the engine computes, so only long ones count.
+    pub fn unread(&self) -> Option<String> {
+        let mut classes: Vec<String> = self.asset.objects.iter().filter(|o| o.undecoded > if o.class.ends_with("Component") { 256 } else { 0 }).map(|o| names::readable(names::class(&o.class))).collect();
+        classes.sort();
+        classes.dedup();
+        if classes.is_empty() { None } else { Some(format!("Only the settings are shown for: {}. The rest of their content is not compared.", classes.join(", "))) }
+    }
+
     /// One entry for each value inside a structure: when one thing changes in a brush, "Brush.TintColor" says what.
     pub fn flat(&self, properties: &[Property], skip: impl Fn(&str) -> bool) -> Vec<Entry> {
         let mut out = vec![];
@@ -144,8 +170,13 @@ impl<'a> Source<'a> {
 
     /// The same for an object, with the settings of the objects that it made for itself.
     pub fn flat_with_inner(&self, o: &Object, skip: impl Fn(&str) -> bool) -> Vec<Entry> {
+        self.flat_with_own(o, &HashSet::from([o.index]), skip)
+    }
+
+    /// The same, except for the objects that are shown somewhere else: only their name is there.
+    pub fn flat_with_own(&self, o: &Object, elsewhere: &HashSet<i32>, skip: impl Fn(&str) -> bool) -> Vec<Entry> {
         let mut out = vec![];
-        let mut seen = HashSet::from([o.index]);
+        let mut seen = elsewhere.clone();
         for p in o.properties.iter().filter(|p| !skip(&p.name)) {
             self.flatten_into(clean_field_name(&p.display_name()), &p.value, &mut out, &mut Some(&mut seen));
         }
@@ -173,6 +204,7 @@ impl<'a> Source<'a> {
                     self.flatten_into(format!("{name}.{}", clean_field_name(&p.display_name())), &p.value, out, seen);
                 }
             }
+            Value::Object(i) if *i > 0 && inner => out.push(Entry { name, value: self.name(*i) }),
             Value::Array(a) | Value::Set(a) if a.iter().any(has_fields) => {
                 for (i, x) in a.iter().enumerate() {
                     self.flatten_into(format!("{name}[{i}]"), x, out, seen);

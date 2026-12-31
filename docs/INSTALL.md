@@ -176,7 +176,7 @@ Delete the Bluediff line from `footer.tmpl`, delete the `bluediff` folder, and r
 | No **Conflict** button on a file in conflict | The forge finds conflicts a moment after a push. Open the first tab of the pull request: when it lists the file, reload the list of changed files |
 | "The browser could not download this file" | The forge sends the browser to S3 and the bucket has no rule: see [LFS and S3](#lfs-and-s3) |
 | "This file is stored in LFS, but this repository does not have it" | The file was never sent to this repository. Its author runs `git lfs push --all <remote>` |
-| "This asset is a …. Bluediff shows Blueprints, materials, data tables and data assets." | This kind of asset is not supported. The page keeps the forge's own display |
+| "This asset is a …, a kind that Bluediff does not show yet." or "There is no asset here any more" | The page keeps the forge's own display. The second one is a file that Unreal leaves behind when an asset moves |
 
 ## Limits
 

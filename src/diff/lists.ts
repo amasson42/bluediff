@@ -22,7 +22,7 @@ const MAX_PAIRS = 40_000;
  * An item that is not there gets an ID of its own, and keeps its number in its name.
  */
 export function renumber(table: Table, other: Table | undefined): Table {
-  if (table.title !== 'Settings' || !other) return table;
+  if (table.columns.join() !== 'Name,Value' || !other) return table;
   const lines = (t: Table): Line[] => t.rows.map((row) => ({ row, id: '', name: '', rest: row.id }));
   const done = new Map<Row, Line>();
   walk(lines(table), lines(other), done);

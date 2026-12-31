@@ -127,6 +127,7 @@ async function fill(repo, lfs) {
   await put('Content/WBP_HUD.uasset', '5.5_WBP_HUD_v1');
   await put('Content/DA_UI.uasset', '5.5_DA_UI');
   await put('Content/ST_Menu.uasset', '5.5_ST_GDM_Japanese_v1');
+  await put('Content/__ExternalActors__/Map/0/AB/0Q1ZK3VXJ5.uasset', '5.8_PlayerStart_v1');
   const root = commit('First');
 
   await put('Content/WBP_HomeScreen.uasset', '5.8_WBP_HomeScreen_v3');
@@ -147,11 +148,12 @@ async function fill(repo, lfs) {
   mkdirSync(join(folder, 'Content/New'));
   renameSync(join(folder, 'Content/BP_Moved.uasset'), join(folder, 'Content/New/BP_Moved.uasset'));
   commits.moved = commit('Only move a Blueprint');
-  await put('Content/SM_Rock.uasset', '5.7_Actor');
+  await put('Content/BT_Old.uasset', '4.27_Redirector');
   await put('Content/DT_Difficulty.uasset', '5.7_DT_GameDifficulty');
   await put('Content/WBP_HUD.uasset', '5.5_WBP_HUD');
   await put('Content/DA_UI.uasset', '5.6_DA_UI');
   await put('Content/ST_Menu.uasset', '5.5_ST_GDM_Japanese');
+  await put('Content/__ExternalActors__/Map/0/AB/0Q1ZK3VXJ5.uasset', '5.8_PlayerStart');
   commits.mesh = commit('Change other kinds of assets');
   write('README.md', '# Changed\n');
   const head = (commits.text = commit('Change the text'));

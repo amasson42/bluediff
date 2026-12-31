@@ -6,7 +6,7 @@ import type { Model } from '../src/model';
 import { load } from './unit/models';
 
 const assets = 'parser/tests/assets';
-const supported = readdirSync(assets).filter((f) => f.endsWith('.uasset') && f !== '5.7_Actor.uasset');
+const supported = readdirSync(assets).filter((f) => f.endsWith('.uasset') && f !== '4.27_Redirector.uasset');
 const enemy = '5.2_BP_Enemy.uasset';
 const notification = ['5.6_WBP_Notification_v1.uasset', '5.6_WBP_Notification.uasset'];
 
@@ -257,8 +257,8 @@ test('the page itself cannot run WebAssembly, only the worker can', async ({ pag
 });
 
 test('says why a file has no graph', async ({ page }) => {
-  await open(page, '5.7_Actor.uasset');
-  await expect(error(page)).toContainText('This asset is a Static Mesh Actor. Bluediff shows Blueprints, materials, data tables and data assets.');
+  await open(page, '4.27_Redirector.uasset');
+  await expect(error(page)).toContainText('There is no asset here any more, only a link to its new place: /Game/DialogueSystem/Blueprints/Dialogues/DialogueGraphs/BT_Dialogue_01.BT_Dialogue_01.');
 
   await page.locator('#before').setInputFiles([
     { name: 'pointer.uasset', mimeType: '', buffer: Buffer.from('version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 5\n') },
@@ -429,6 +429,11 @@ test('shows data assets, structures, enumerations and curves', async ({ page }) 
   await choose(page, '5.5_ST_GDM_Japanese_v1.uasset', '5.5_ST_GDM_Japanese.uasset');
   await expect(page.locator('tr.added')).toHaveText(/GDM_StringKey00037.*お気に入り/);
   await expect(page.locator('tr.removed, tr.changed')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear' }).click();
+
+  await choose(page, '5.8_PlayerStart_v1.uasset', '5.8_PlayerStart.uasset');
+  await expect(page.locator('.summary')).toContainText('LobbyStart_3');
+  await expect(page.locator('tr.changed')).toHaveText(/RelativeLocation.*Z=305.*Z=95/);
   await page.getByRole('button', { name: 'Clear' }).click();
 
   await choose(page, '5.0_JapaneseMapleLeafCurveBase.uasset');

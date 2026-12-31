@@ -184,7 +184,9 @@ function notes(diff: ModelDiff): string[] {
     if (!model) continue;
     const version = diff.single ? 'This file' : `The version ${name}`;
     if (model.newerThanSupported) out.push(`${version} was saved by a newer engine than Bluediff knows. Some parts may be missing.`);
-    out.push(...model.warnings.map((w) => `${version}: ${w}`));
+    const other = model === diff.before ? diff.after : diff.before;
+    // What is true of both versions is said once.
+    out.push(...model.warnings.filter((w) => name === 'before' || !other?.warnings.includes(w)).map((w) => (other?.warnings.includes(w) ? w : `${version}: ${w}`)));
   }
   const empty = (model: Model | undefined) => !model || !(model.blueprint || model.graphs.length || model.widgets?.length || model.tables?.length);
   if (empty(diff.before) && empty(diff.after)) return [...out, 'This asset is empty.'];

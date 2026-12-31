@@ -190,8 +190,8 @@ fn says_why_a_file_has_no_graph() {
     assert_eq!(code(b""), "not_an_asset");
     assert_eq!(code(b"hello, I am a text file"), "not_an_asset");
     assert_eq!(code(b"version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 5\n"), "lfs_pointer");
-    let mesh = read(std::fs::read(assets().join("5.7_Actor.uasset")).unwrap()).unwrap_err();
-    assert_eq!((mesh.code, mesh.message.as_str()), ("not_supported", "This asset is a Static Mesh Actor. Bluediff shows Blueprints, materials, data tables and data assets."));
+    let moved = read(std::fs::read(assets().join("4.27_Redirector.uasset")).unwrap()).unwrap_err();
+    assert_eq!((moved.code, moved.message.as_str()), ("not_supported", "There is no asset here any more, only a link to its new place: /Game/DialogueSystem/Blueprints/Dialogues/DialogueGraphs/BT_Dialogue_01.BT_Dialogue_01."));
     let whole = std::fs::read(assets().join("5.2_BP_Enemy.uasset")).unwrap();
     assert_eq!(code(&whole[..2000]), "damaged");
     // Packaged files have zeros in place of the versions.
@@ -417,6 +417,19 @@ fn string_tables() {
     // Newer engines keep a note next to each text, so the file is not written the same way.
     let texts = load("5.9_ST_GameSettingQuality.uasset");
     assert_eq!(table(&texts, "Texts").iter().map(|r| r[1]).collect::<Vec<_>>(), ["Low", "Medium", "Far", "High", "Epic", "Custom"]);
+}
+
+/// Levels can save each actor in a file of its own.
+#[test]
+fn level_actors() {
+    let m = load("5.7_Actor.uasset");
+    assert_eq!((m.name.as_str(), m.class.as_str()), ("SM_Cube8", "StaticMeshActor"));
+    let settings = table(&m, "Settings");
+    assert!(settings.contains(&vec!["Level", "/Game/ThirdPerson/Lvl_ThirdPerson"]));
+    assert!(settings.contains(&vec!["Components", "StaticMeshComponent0 (StaticMeshComponent)"]));
+    assert!(table(&m, "StaticMeshComponent0").contains(&vec!["RelativeScale3D", "(X=6.0, Y=3.0, Z=2.0)"]));
+    // What the engine computes from the mesh is not a change that somebody made.
+    assert!(!table(&m, "StaticMeshComponent0").iter().any(|r| r[0].contains("DerivedData")));
 }
 
 /// Settings that the parser could not read would show as "<undecoded …>".

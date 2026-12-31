@@ -193,10 +193,14 @@ function linkText(graph: MergeGraph, link: LinkDiff): string {
 
 function notes({ names, base, ours, theirs, changed }: MergeDiff, conflicts: number): string[] {
   const out: string[] = [];
-  for (const [name, model] of [[names.ours, ours], ['Common ancestor', base], [names.theirs, theirs]] as const) {
+  const all = [[names.ours, ours], ['Common ancestor', base], [names.theirs, theirs]] as const;
+  const everywhere = (w: string) => all.every(([, model]) => !model || model.warnings.includes(w));
+  for (const [name, model] of all) {
     if (model?.newerThanSupported) out.push(`${name}: saved by a newer engine than Bluediff knows. Some parts may be missing.`);
-    out.push(...(model?.warnings ?? []).map((w) => `${name}: ${w}`));
+    out.push(...(model?.warnings ?? []).filter((w) => !everywhere(w)).map((w) => `${name}: ${w}`));
   }
+  // What is true of all versions is said once.
+  out.push(...ours.warnings.filter(everywhere));
   if (!base) out.push('There is no file for the common ancestor, so every difference is a conflict.');
   if (conflicts) out.push(`${conflicts === 1 ? 'One conflict' : `${conflicts} conflicts`}. ${REDO}`);
   else if (changed.ours && changed.theirs) out.push(`Both sides changed this file, but not the same things. ${REDO}`);

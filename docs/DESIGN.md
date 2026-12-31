@@ -75,8 +75,9 @@ The parser stays at a fixed version. It passed its first test on 74 public Bluep
 | Materials and material functions | Graph diff | Milestone 7 |
 | Material instances, data tables | Table diff | Milestone 7 |
 | Data assets, structs, enums, curves, curve tables, string tables | Table diff | Milestone 9 |
-| Textures | Before and after image | Later |
-| Maps and anything else | Not handled | — |
+| Actors of a level that are saved in a file each | Table diff | Milestone 10 |
+| Textures | Before and after image | Milestone 10 |
+| Maps and anything else | See the [list](milestones/10-every-other-asset.md) | Milestone 10 |
 
 - v0 supports files saved by Unreal Engine 5.0 to 5.9.
 - A file saved by an unknown newer version is tried anyway, and shown with a warning.
@@ -102,6 +103,7 @@ Rules:
 - Materials store each link once, on the node that receives it, so the parser writes the other end. A material lists its expressions, and the list can miss some that are used: what the listed ones use is read too, and the rest is left out as unused.
 - A structure is read value by value ("Brush.TintColor"), so that a change names the one value that is different.
 - A project makes data assets of its own classes, and the file does not say what a class is made from. So the content decides: an asset that only has settings, all of them read, is shown as a table. One that also has a graph or a timeline is not, because the table would hide it.
+- The file of a level actor has a name made of random letters, so the view starts with the label that the editor shows. Each component has its own table, and what the engine computes is left out.
 - The settings of a data asset include those of the objects inside it, one line for each value.
 - In Blueprints, every link is stored on both of its ends. If the two ends disagree, show the graph with a warning.
 
