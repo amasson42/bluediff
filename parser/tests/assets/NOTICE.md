@@ -18,7 +18,7 @@ These files come from public projects and keep their own licenses. The number in
 | `5.3_GameplayLevelsDataTableBP`, `5.3_Sedan_TorqueCurve` | [ScrappyCocco/UETrafficGame](https://github.com/ScrappyCocco/UETrafficGame) | MIT, Copyright (c) 2023 Michele |
 | `5.3_Helm_BP`, `5.5_Helm_BP` | [MarcedForLife/UnrealBPInspect](https://github.com/MarcedForLife/UnrealBPInspect) | Apache-2.0 |
 | `5.3_W_MainHud` | [baghelsachin47/EndlessRunner](https://github.com/baghelsachin47/EndlessRunner) | Apache-2.0 |
-| `5.4_AC_Combat`, `5.4_CT_Damage`, `5.4_DA_Sword`, `5.4_DT_Weather`, `5.4_E_DamageType`, `5.4_MF_Weather`, `5.4_S_InventoryItem`, `5.4_T_Skill`, `5.4_T_UVChecker`, and the `_v1` of `5.4_DT_Weather`, `5.4_E_DamageType`, `5.4_S_InventoryItem` and `5.4_T_UVChecker` | [polygonvariable/open-rpg-template](https://github.com/polygonvariable/open-rpg-template) | MIT, Copyright (c) 2024 Ayush Paul Tirkey |
+| `5.4_AC_Combat`, `5.4_AM_BasicAttackB`, `5.4_CT_Damage`, `5.4_DA_Sword`, `5.4_DT_Weather`, `5.4_E_DamageType`, `5.4_MF_Weather`, `5.4_S_InventoryItem`, `5.4_T_Skill`, `5.4_T_UVChecker`, and the `_v1` of `5.4_AM_BasicAttackB`, `5.4_DT_Weather`, `5.4_E_DamageType`, `5.4_S_InventoryItem` and `5.4_T_UVChecker` | [polygonvariable/open-rpg-template](https://github.com/polygonvariable/open-rpg-template) | MIT, Copyright (c) 2024 Ayush Paul Tirkey |
 | `5.5_ST_GDM_Japanese`, `5.5_ST_GDM_Japanese_v1` | [000-aki-000/GameDebugMenu](https://github.com/000-aki-000/GameDebugMenu) | MIT, Copyright (c) 2020-2022 000-aki-000 |
 | `5.5_M_WindLeafSprite`, `5.5_M_WindLeafSprite_v1` | [momnus/WindField](https://github.com/momnus/WindField) | MIT, Copyright (c) 2026 Pavel Rybakov |
 | `5.6_DT_Maps` | [Genialmanos/NativeDeepRL](https://github.com/Genialmanos/NativeDeepRL) | MIT, Copyright (c) 2026 Génialmanos |
@@ -26,6 +26,7 @@ These files come from public projects and keep their own licenses. The number in
 | `5.6_MPC_Grass` | [tempo-sim/Tempo](https://github.com/tempo-sim/Tempo) | Apache-2.0 |
 | `5.7_WBP_FriendEntry` | [guillemalqueza/Multiplayer-Social-Framework-Sample](https://github.com/guillemalqueza/Multiplayer-Social-Framework-Sample) | MIT, Copyright (c) 2026 Guillem Alqueza Mayench |
 | `5.8_DT_Products` | [ONE-store/onesdk_unreal](https://github.com/ONE-store/onesdk_unreal) | Apache-2.0 |
+| `5.7_BS_Move` | [BxKangKi/UE5-V3DSimulator](https://github.com/BxKangKi/UE5-V3DSimulator) | MIT, Copyright (c) 2026 BxKangKi |
 | `5.8_M_Decal`, `5.8_MF_Foliage` | [BxKangKi/ShaderLibrary](https://github.com/BxKangKi/ShaderLibrary) | MIT, Copyright (c) 2025 Kiyeon Kang |
 | `5.8_WBP_AnimTest` | [tera8m4/rust-uasset](https://github.com/tera8m4/rust-uasset) | MIT-0, Copyright 2025 tera8 |
 | `5.8_IMC_Default`, `5.8_IMC_Default_v1`, `5.8_PlayerStart`, `5.8_PlayerStart_v1`, `5.8_WBP_HomeScreen`, `_v1` to `_v3` | [JeongJongMun/EasySession](https://github.com/JeongJongMun/EasySession) | MIT, Copyright (c) 2026 Langerak |

@@ -480,6 +480,13 @@ test('behavior trees: links from top to bottom, and what is inside a node', asyn
   await expect(page.locator('.details')).toContainText('EBTFlowAbortMode::Self');
 });
 
+test('animations: what plays when', async ({ page }) => {
+  await open(page, '5.4_AM_BasicAttackB_v1.uasset', '5.4_AM_BasicAttackB.uasset');
+  await page.getByRole('button', { name: 'Notifies' }).click();
+  await expect(page.locator('tr.added')).toHaveText(/Send Event.*0\.318/);
+  await expect(page.locator('tr.removed')).toHaveCount(3);
+});
+
 test('state trees: states with their tasks and transitions', async ({ page }) => {
   await open(page, '5.7_ST_GameState_v1.uasset', '5.7_ST_GameState.uasset');
   await expect(page.locator('.tree h2')).toHaveText('States');

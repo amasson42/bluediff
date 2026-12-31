@@ -8,7 +8,7 @@
 - [x] Textures: both pictures, what is different between them, and the settings
 - [x] Behavior trees and environment queries: graph, with decorators, services, tests and the settings of each task
 - [x] State trees: the states, with their tasks, conditions and transitions
-- [ ] Animation montages, blend spaces and other compositions: sections, notifies and samples
+- [x] Animation montages, blend spaces and other compositions: sections, segments, notifies, axes and samples
 - [ ] Control rigs: graph
 - [ ] Niagara effects: emitters, modules and graphs
 - [ ] PCG graphs

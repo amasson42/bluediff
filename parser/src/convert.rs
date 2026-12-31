@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{actor, data, editor_graph, image, material, names, state_tree, table, widget};
+use crate::{actor, anim, data, editor_graph, image, material, names, state_tree, table, widget};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -50,7 +50,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         .or_else(|| find(&|o| material::is_material(&o.class) || table::rows(o).is_some()))
         .or_else(|| find(&image::is_texture))
         .or_else(|| find(&|o| editor_graph::find(&src, o).is_some()))
-        .or_else(|| find(&state_tree::is_state_tree))
+        .or_else(|| find(&|o| state_tree::is_state_tree(o) || anim::is_anim(o)))
         .or_else(|| find(&|o| data::is_data(&src, o)))
         .ok_or_else(|| ReadError::new("not_supported", unsupported(&src)))?;
     if pkg.uses_unversioned_properties() || pkg.is_filter_editor_only() {
@@ -80,6 +80,8 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         Content { graphs: src.graphs_of(vec![graph], &mut warnings), tables: editor_graph::tables(&src, main), ..Default::default() }
     } else if state_tree::is_state_tree(main) {
         Content { widgets: state_tree::tree(&src, main), tree_title: "States", tables: state_tree::tables(&src, main), ..Default::default() }
+    } else if anim::is_anim(main) {
+        Content { tables: anim::tables(&src, main), ..Default::default() }
     } else if image::is_texture(main) {
         let picture = image::of(&src, main);
         notes.extend(image::note(picture.as_ref()));
@@ -126,7 +128,11 @@ fn unsupported(src: &Source) -> String {
             let target = o.extras.iter().find_map(|e| if let Extra::Redirector(i) = e { Some(src.asset.package.obj_path(*i)) } else { None }).unwrap_or_default();
             format!("There is no asset here any more, only a link to its new place: {target}.")
         }
-        Some(o) => format!("This asset is a {}, a kind that Bluediff does not show yet.", names::readable(&o.class)),
+        Some(o) => {
+            let kind = names::readable(&o.class);
+            let an = if kind.starts_with(['A', 'E', 'I', 'O']) { "an" } else { "a" };
+            format!("This asset is {an} {kind}, a kind that Bluediff does not show yet.")
+        }
         None => "This file holds no asset.".into(),
     }
 }

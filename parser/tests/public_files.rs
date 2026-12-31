@@ -490,6 +490,22 @@ fn state_trees() {
     assert_eq!(table(&m, "Settings"), [["ContextActorClass", "/Script/Bomber.BmrGameState"]]);
 }
 
+#[test]
+fn montages_and_blend_spaces() {
+    let (old, new) = (load("5.4_AM_BasicAttackB_v1.uasset"), load("5.4_AM_BasicAttackB.uasset"));
+    assert_eq!(new.class, "AnimMontage");
+    let notifies = |m: &Model| table(m, "Notifies").iter().map(|r| r[0].to_string()).collect::<Vec<_>>();
+    assert_eq!(notifies(&old), ["CombatStart", "CombatAttackTrace", "CombatReady", "CombatEnd"]);
+    // When it starts, how long it is, the track, and its own settings.
+    assert!(table(&new, "Notifies").contains(&vec!["SendEvent", "Send Event", "0.318", "0", "1", "Event Tag.TagName: Ability.Attack02.End"]));
+    assert_eq!(table(&new, "Sections"), [["DefaultSlot", "0", ""]]);
+    assert_eq!(table(&new, "Segments")[0][2..], ["0", "0", "0.9333", "1", "1"]);
+
+    let m = load("5.7_BS_Move.uasset");
+    assert_eq!(table(&m, "Axes"), [["X", "Speed", "0.0", "800.0", "4", "false", "false"]]);
+    assert_eq!(table(&m, "Samples").iter().map(|r| r[1]).collect::<Vec<_>>(), ["0", "200", "533", "800"]);
+}
+
 /// Settings that the parser could not read would show as "<undecoded …>".
 #[test]
 fn every_value_is_read() {
