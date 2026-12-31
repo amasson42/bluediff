@@ -536,6 +536,17 @@ test('level sequences: the keys that moved', async ({ page }) => {
   await expect(page.locator('.details')).toContainText('0 s: -1500, cubic');
 });
 
+test('skeletons and meshes: bones, settings and the preview', async ({ page }) => {
+  await open(page, '5.3_SK_Skirt.uasset', '5.8_SK_Skirt.uasset');
+  await page.getByRole('button', { name: 'Bones' }).click();
+  await expect(page.locator('.widget.added', { hasText: 'skirt_01_05_l' })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await choose(page, '5.7_SM_PlayerArrowStart.uasset');
+  await expect(page.locator('.summary')).toContainText('StaticMesh');
+  await expect(page.getByText('The shape of the mesh is not compared')).toBeVisible();
+  await expect(page.getByText('256 × 256, preview')).toBeVisible();
+});
+
 test('lists in a cell, and an asset that is empty', async ({ page }) => {
   const asset = (value: string) => ({ ...load('5.4_DA_Sword'), tables: [{ title: 'Settings', columns: ['Name', 'Value'], rows: [{ id: 'Tags', cells: ['Tags', value] }] }] });
   await fakeModels(page, asset('Red\nGreen'), asset('Red\nBlue\nGreen'));

@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{actor, anim, data, editor_graph, image, material, metasound, names, niagara, pcg, rig, sequence, state_tree, table, widget};
+use crate::{actor, anim, data, editor_graph, image, material, metasound, names, niagara, other, pcg, rig, sequence, state_tree, table, widget};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -52,6 +52,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         .or_else(|| find(&|o| editor_graph::find(&src, o).is_some()))
         .or_else(|| find(&|o| state_tree::is_state_tree(o) || anim::is_anim(o) || niagara::is_niagara(o) || pcg::is_pcg(o) || metasound::is_metasound(o) || sequence::is_sequence(&src, o)))
         .or_else(|| find(&|o| data::is_data(&src, o)))
+        .or_else(|| find(&|o| other::is_other(&src, o)))
         .ok_or_else(|| ReadError::new("not_supported", unsupported(&src)))?;
     if pkg.uses_unversioned_properties() || pkg.is_filter_editor_only() {
         return Err(ReadError::new("cooked", COOKED));
@@ -97,8 +98,12 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         let picture = image::of(&src, main);
         notes.extend(image::note(picture.as_ref()));
         Content { tables: image::tables(&src, main, picture.as_ref()), image: picture, ..Default::default() }
-    } else {
+    } else if data::is_data(&src, main) {
         Content { tables: data::tables(&src, main), ..Default::default() }
+    } else {
+        notes.extend(other::note(&src, main));
+        let graphs = src.graphs_of(vec![], &mut warnings);
+        Content { graphs, widgets: other::bones(&src, main), tree_title: "Bones", tables: other::tables(&src, main), image: image::preview(&src, &src.name(main.index)), ..Default::default() }
     };
     let v = &pkg.summary.saved_by;
     // Engines built from source can leave the version empty.
@@ -471,7 +476,7 @@ impl<'a> Source<'a> {
                         Some(Value::Guid(g)) => g.to_string(),
                         _ => String::new(),
                     },
-                    name: self.object(index).and_then(|g| niagara::graph_name(self, g)).unwrap_or_else(|| self.name(index)),
+                    name: self.object(index).and_then(|g| niagara::graph_name(self, g).or(editor_graph::graph_name(g))).unwrap_or_else(|| self.name(index)),
                     kind,
                     owner: ids.get(&self.asset.package.outer_of(index)).cloned(),
                     nodes: nodes.iter().map(|n| self.node(n, ids[&n.index].clone())).collect(),

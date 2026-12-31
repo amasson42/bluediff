@@ -14,7 +14,7 @@
 - [x] PCG graphs, with their parameters
 - [x] MetaSounds: graph, with the inputs and variables. A graph that a script made again, with new IDs, is compared by the kind and place of its nodes
 - [x] Level sequences: objects, tracks, sections, keys, and the graphs of their events
-- [ ] Meshes, skeletons, animation sequences, sounds and any other kind: settings and preview image
+- [x] Meshes, skeletons, animation sequences, sounds and any other kind: settings and preview image, with the bones of a skeleton and the graph of a sound cue
 - [ ] Maps: the actors in a `.umap`
 
 ## Limits
@@ -24,4 +24,5 @@
 - The shape of a landscape is not compared.
 - The hierarchy of a control rig (bones, controls, nulls) is in a format that changes with each engine. It is not compared, and the page says so.
 - The options of a Niagara module that are an enumeration of the engine show as "NewEnumerator1": their names are not in the asset.
+- The shape of a mesh, the movement of the bones in an animation and the sound of a wave are not compared. The page says so, and shows how many triangles or seconds there are.
 - Unreal packs most pictures in a way that only its own code can read: the open decoder that exists has an unclear license. Then the preview of the editor is shown, 256 pixels wide at most. When the picture is a PNG or a JPEG stored as it is, it is shown in full.

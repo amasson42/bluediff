@@ -11,6 +11,7 @@ mod metasound;
 pub mod model;
 mod names;
 mod niagara;
+mod other;
 mod pcg;
 mod rig;
 mod sequence;

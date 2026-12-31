@@ -600,6 +600,31 @@ fn level_sequences() {
     assert!(play.properties.iter().any(|p| p.name == "Params.Weight" && p.value == "always 1"));
 }
 
+#[test]
+fn every_other_kind() {
+    // A mesh: what it looks like, its settings, and how large it is.
+    let m = load("5.7_SM_PlayerArrowStart.uasset");
+    assert_eq!((m.class.as_str(), m.image.as_ref().unwrap().title.as_str()), ("StaticMesh", "Preview"));
+    assert!(table(&m, "Details").contains(&vec!["Triangles", "38"]));
+    assert!(table(&m, "Settings").contains(&vec!["StaticMaterials[0].MaterialInterface", "/Game/Bomber/Materials/MI_PlayerArrowStart.MI_PlayerArrowStart"]));
+    assert!(m.notes.iter().any(|n| n.contains("shape")));
+
+    // The bones are the same in all versions of the engine, and before the settings of the skeleton.
+    for (name, count) in [("5.3_SK_Skirt.uasset", 28), ("5.8_SK_Skirt.uasset", 91)] {
+        let m = load(name);
+        assert_eq!((m.class.as_str(), m.tree_title, m.widgets.len()), ("Skeleton", "Bones", count));
+        assert!(m.widgets.iter().filter(|w| w.parent.is_empty()).count() == 1);
+        assert_eq!(m.widgets.iter().find(|w| w.name == "skirt_01_02_l").unwrap().parent, "skirt_01_01_l");
+        assert!(m.notes.is_empty());
+    }
+
+    let m = load("5.3_A_Spider_LegLrg_Cue.uasset");
+    let g = &m.graphs[0];
+    assert_eq!((g.name.as_str(), g.nodes.len()), ("Sound Cue", 7));
+    let player = g.nodes.iter().find(|n| n.subtitle == "A_Spider_LegLrg01").unwrap();
+    assert_eq!((player.title.as_str(), player.pins[0].links.len()), ("Wave Player", 1));
+}
+
 /// Settings that the parser could not read would show as "<undecoded …>".
 #[test]
 fn every_value_is_read() {
