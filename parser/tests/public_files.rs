@@ -626,6 +626,29 @@ fn every_other_kind() {
 }
 
 #[test]
+fn inherited_components_and_timelines() {
+    let component = |m: &Model, name: &str| {
+        let c = m.blueprint.as_ref().unwrap().components.iter().find(|c| c.name == name).unwrap_or_else(|| panic!("{name}"));
+        (c.parent.clone(), c.properties.iter().map(|p| format!("{} = {}", p.name, p.value)).collect::<Vec<_>>())
+    };
+    let m = load("5.2_BP_Enemy.uasset");
+    assert_eq!(component(&m, "CharacterMovement (inherited)").1, ["MaxStepHeight = 0.0", "MaxWalkSpeed = 55.0", "MaxWalkSpeedCrouched = 0.0", "MaxFlySpeed = 50.0"]);
+    // A component of the Blueprint names its parent as the list does.
+    let (parent, settings) = component(&m, "collisionApplyDamage");
+    assert_eq!(parent, "Sprite");
+    assert!(settings.contains(&"BodyInstance.CollisionResponses.Pawn = Overlap".into()));
+    // They are not also in the class defaults, as links that say nothing.
+    assert!(m.blueprint.as_ref().unwrap().defaults.is_empty());
+    let keys = "0.0: 0.0, Cubic (automatic)\n3.0: -90.0, Cubic (automatic)";
+    assert_eq!(table(&m, "Timelines"), [["Timeline", "", "Settings", "TimelineLength: 3.0"], ["Timeline", "NewTrack_0", "Float", keys]]);
+
+    let (old, new) = (load("5.7_BP_BmrPawn_v1.uasset"), load("5.7_BP_BmrPawn.uasset"));
+    let hidden = "bVisible = false".to_string();
+    let arrow = "PlayerArrowStartComponent (inherited)";
+    assert!(component(&old, arrow).1.contains(&hidden) && !component(&new, arrow).1.contains(&hidden));
+}
+
+#[test]
 fn maps() {
     let names = |m: &Model| m.widgets.iter().map(|w| w.name.clone()).collect::<Vec<_>>();
     let (old, new) = (load("5.8_L_KPS_Stage_v1.umap"), load("5.8_L_KPS_Stage.umap"));

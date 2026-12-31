@@ -539,6 +539,17 @@ test('level sequences: the keys that moved', async ({ page }) => {
   await expect(page.locator('.details')).toContainText('0 s: -1500, cubic');
 });
 
+test('a change in a component of the C++ class, and timelines', async ({ page }) => {
+  await open(page, '5.7_BP_BmrPawn_v1.uasset', '5.7_BP_BmrPawn.uasset');
+  await page.getByRole('button', { name: /^≠\s*Components/ }).click();
+  await expect(page.locator('tr.changed')).toHaveCount(2);
+  await expect(page.locator('tr.changed', { hasText: 'MeshComponent (inherited)' }).locator('del')).toContainText('SK_Maya');
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await choose(page, '5.2_BP_Enemy.uasset');
+  await page.getByRole('button', { name: 'Timelines' }).click();
+  await expect(page.locator('td', { hasText: '3.0: -90.0' })).toBeVisible();
+});
+
 test('maps: the actors, the settings of the world and the level Blueprint', async ({ page }) => {
   await open(page, '5.8_L_KPS_Stage_v1.umap', '5.8_L_KPS_Stage.umap');
   await expect(page.locator('.summary')).toContainText('L_KPS_Stage');
@@ -571,6 +582,7 @@ test('lists in a cell, and an asset that is empty', async ({ page }) => {
   await fakeModels(page, asset('Red\nGreen'), asset('Red\nBlue\nGreen'));
   await open(page, ...notification);
   await expect(page.locator('tr.changed ins')).toHaveText('Blue');
+  await expect(page.locator('tr.changed del')).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear' }).click();
   // Only the order: all the lines.
   await fakeModels(page, asset('Red\nGreen'), asset('Green\nRed'));

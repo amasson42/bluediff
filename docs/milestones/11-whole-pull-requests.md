@@ -1,0 +1,23 @@
+# 11. Nothing left out, and a whole pull request at a glance
+
+**Done when:** a changed setting shows wherever Unreal saves it in a Blueprint, and a person who opens a pull request with forty assets knows in one look what each of them is and what changed in it.
+
+## Blueprints
+
+- [x] Settings of the components that come from the C++ class or from the parent Blueprint, such as the walk speed of a character
+- [x] Timelines: length, tracks and keys
+- [x] One line for each value in the settings of components, class defaults and variables, so that a change names the value
+
+## Assets for animation and physics
+
+- [ ] Physics assets: a tree with the shapes and settings of each bone, and the constraints between them
+- [ ] IK rigs and retargeters: goals, solvers and chains
+
+## A whole pull request
+
+- [ ] A list of all changed assets of the page: real name, kind and what changed, also for level actors, whose files have random names
+- [ ] A link to one graph and one node, to send to somebody
+
+## Limits
+
+- Only what is different from the C++ class or the parent Blueprint is in the file. A setting that goes back to the value of its parent shows as removed.

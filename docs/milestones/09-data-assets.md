@@ -34,4 +34,4 @@
 - A curve is a table of its keys, not a drawing.
 - A text that comes from a string table shows the table and the key in other assets, because the text is only in the file of the table.
 - No public string table with notes was found, so only how they are shown is tested.
-- State trees, textures, meshes, sounds, Niagara systems and animation sequences are not shown.
+- State trees, textures, meshes, sounds, Niagara systems and animation sequences came later, with [milestone 10](10-every-other-asset.md).

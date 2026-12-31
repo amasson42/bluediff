@@ -245,7 +245,10 @@ function drawTable(t: TableDiff): HTMLElement {
       const [b, a] = [(before ?? '').split('\n'), (after ?? '').split('\n')];
       const [old, now] = [b.filter((x) => !a.includes(x)).join('\n'), a.filter((x) => !b.includes(x)).join('\n')];
       // The same lines in another order: all of them.
-      box.append(...(old === now ? values(before, after) : values(old, now)));
+      // "empty" is for a cell that has nothing at all, not for one that only lost some of its lines.
+      if (old !== now && !now && after) box.append(values(old, now)[0]!);
+      else if (old !== now && !old && before) box.append(values(old, now)[1]!);
+      else box.append(...(old === now ? values(before, after) : values(old, now)));
     }
     return el('td', { className: state }, box);
   };

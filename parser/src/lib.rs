@@ -2,6 +2,7 @@
 
 mod actor;
 mod anim;
+mod blueprint;
 mod convert;
 mod data;
 mod editor_graph;

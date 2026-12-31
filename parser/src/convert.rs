@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{actor, anim, data, editor_graph, image, material, metasound, names, niagara, other, pcg, rig, sequence, state_tree, table, widget, world};
+use crate::{actor, anim, blueprint, data, editor_graph, image, material, metasound, names, niagara, other, pcg, rig, sequence, state_tree, table, widget, world};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -27,7 +27,7 @@ const NODE_NOISE: &[&str] = &[
 const ENGINE_EVENTS: &[&str] = &["BeginPlay", "ActorBeginOverlap", "ActorEndOverlap", "AnyDamage", "PointDamage", "RadialDamage"];
 /// What the compiler makes from the animation graphs, and keeps with the class defaults.
 const COMPILED: &[&str] = &["AnimGraphNode_", "AnimBlueprintExtension_", "__"];
-const COMPONENT_NOISE: &[&str] = &["CreationMethod", "UCSSerializationIndex", "bNetAddressable"];
+
 
 pub(crate) struct Source<'a> {
     pub asset: &'a Asset,
@@ -72,9 +72,10 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         notes.extend(src.unread());
         Content { tables: actor::tables(&src, main), ..Default::default() }
     } else if is_blueprint_class(&main.class) {
+        let tables = widget::tables(&src, main).into_iter().chain(blueprint::timelines(&src, main)).collect();
         let graphs = if rig::is_rig(&src) { rig::graphs(&src) } else { src.graphs(main, &mut warnings) };
         notes.extend(rig::note(&src));
-        Content { graphs, blueprint: Some(src.blueprint(main)), widgets: widget::tree(&src, main, &mut warnings), tables: widget::tables(&src, main), ..Default::default() }
+        Content { graphs, blueprint: Some(src.blueprint(main)), widgets: widget::tree(&src, main, &mut warnings), tables, ..Default::default() }
     } else if main.class == "World" {
         notes.extend(world::notes(&src, main));
         let bp = world::blueprint(&src, main);
@@ -236,6 +237,13 @@ impl<'a> Source<'a> {
         let inner = seen.is_some();
         let has_fields = |v: &Value| v.as_struct().is_some_and(|s| s.type_name == "InstancedStruct" || (!s.native && !s.fields.is_empty())) || (inner && v.as_object().is_some_and(|i| i > 0));
         match v {
+            // A list of channels, each with its answer: "Pawn = Overlap" says it.
+            Value::Struct(s) if s.type_name == "CollisionResponse" => {
+                for r in s.get("ResponseArray").and_then(|a| a.as_array()).unwrap_or(&[]).iter().filter_map(|r| r.as_struct()) {
+                    let response = self.text(r.get("Response"));
+                    out.push(Entry { name: format!("{name}.{}", self.text(r.get("Channel"))), value: response.trim_start_matches("ECR_").into() });
+                }
+            }
             Value::Struct(s) if !s.native && !s.fields.is_empty() => {
                 for f in &s.fields {
                     self.flatten_into(format!("{name}.{}", clean_field_name(&f.display_name())), &f.value, out, seen);
@@ -292,6 +300,16 @@ impl<'a> Source<'a> {
             .collect()
     }
 
+    /// The value of a variable, with one line for each value inside a structure or a list.
+    fn lines(&self, v: &Value, own: &HashSet<i32>) -> String {
+        let mut entries = vec![];
+        self.flatten_into(String::new(), v, &mut entries, &mut Some(&mut own.clone()));
+        match entries.as_slice() {
+            [one] if one.name.is_empty() => one.value.clone(),
+            _ => entries.iter().map(|e| format!("{}: {}", e.name.trim_start_matches('.'), e.value)).collect::<Vec<_>>().join("\n"),
+        }
+    }
+
     pub fn text(&self, v: Option<&Value>) -> String {
         v.map(|v| self.value(v)).filter(|s| s != "None").unwrap_or_default()
     }
@@ -312,6 +330,18 @@ impl<'a> Source<'a> {
         let variables: Vec<&StructValue> =
             bp.prop("NewVariables").and_then(|v| v.as_array()).unwrap_or(&[]).iter().filter_map(|v| v.as_struct()).collect();
         let variable_names: HashSet<&str> = variables.iter().filter_map(|v| v.get("VarName")?.as_str()).collect();
+        // The inherited components are in the list of components.
+        let own: HashSet<i32> = blueprint::native(self, default_object).iter().chain(&default_object).map(|o| o.index).collect();
+        let is_own = |name: &str| default_object.and_then(|d| d.prop(name)).and_then(|v| v.as_object()).is_some_and(|i| own.contains(&i));
+        let mut components = self.components(bp, generated);
+        let inherited = blueprint::inherited(self, default_object, generated);
+        for c in &mut components {
+            // The file has the internal name of the parent, such as "CharacterMesh0" for "Mesh".
+            if let Some(parent) = inherited.iter().find(|i| i.id == c.parent) {
+                c.parent = parent.name.trim_end_matches(" (inherited)").into();
+            }
+        }
+        components.extend(inherited);
 
         Blueprint {
             parent: self.text(bp.prop("ParentClass")),
@@ -323,15 +353,15 @@ impl<'a> Source<'a> {
                 .map(|i| self.text(i.as_struct().and_then(|s| s.get("Interface"))))
                 .filter(|s| !s.is_empty())
                 .collect(),
-            variables: variables.iter().map(|v| self.variable(v, default_object)).collect(),
-            components: self.components(bp, generated),
+            variables: variables.iter().map(|v| self.variable(v, default_object, &own)).collect(),
+            components,
             defaults: default_object
-                .map(|d| self.entries(&d.properties, |n| variable_names.contains(n) || n == "UberGraphFrame" || COMPILED.iter().any(|c| n.starts_with(c))))
+                .map(|d| self.flat_with_own(d, &own, |n| variable_names.contains(n) || n == "UberGraphFrame" || is_own(n) || COMPILED.iter().any(|c| n.starts_with(c))))
                 .unwrap_or_default(),
         }
     }
 
-    fn variable(&self, v: &StructValue, default_object: Option<&Object>) -> Variable {
+    fn variable(&self, v: &StructValue, default_object: Option<&Object>, own: &HashSet<i32>) -> Variable {
         let name = self.text(v.get("VarName"));
         let stored = default_object.and_then(|o| o.properties.iter().find(|p| p.name == clean_field_name(&name)));
         let mut settings = vec![];
@@ -357,7 +387,7 @@ impl<'a> Source<'a> {
         Variable {
             id: self.text(v.get("VarGuid")),
             r#type: v.get("VarType").map(|t| pin_type_value(&self.ctx, t)).unwrap_or_default(),
-            default: stored.map(|p| self.value(&p.value)).unwrap_or_else(|| self.text(v.get("DefaultValue"))),
+            default: stored.map(|p| self.lines(&p.value, own)).unwrap_or_else(|| self.text(v.get("DefaultValue"))),
             settings,
             name,
         }
@@ -394,7 +424,7 @@ impl<'a> Source<'a> {
                 id: self.text(node.prop("VariableGuid")),
                 class: names::class(&node.prop("ComponentClass").and_then(|v| v.as_object()).map(|i| self.name(i)).unwrap_or_default()).into(),
                 parent: if parent.is_empty() { self.text(node.prop("ParentComponentOrVariableName")) } else { parent },
-                properties: template.map(|t| self.entries(&t.properties, |n| COMPONENT_NOISE.contains(&n))).unwrap_or_default(),
+                properties: template.map(|t| blueprint::settings(self, t, &HashSet::from([t.index]))).unwrap_or_default(),
                 name,
             });
         }

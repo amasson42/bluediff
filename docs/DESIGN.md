@@ -70,6 +70,7 @@ The parser stays at a fixed version. It passed its first test on 74 public Bluep
 | --- | --- | --- |
 | Blueprint graphs (classes, function libraries, macro libraries, interfaces) | Graph diff | v0 |
 | Blueprint variables, components and class defaults | Before and after table | v0 |
+| Inherited components, timelines | Before and after table | Milestone 11 |
 | Animation Blueprints | Graph diff, with the state machines and what is inside each state and transition | Milestone 7 |
 | UI widgets | Tree diff of the widgets, tables of the bindings and animations | Milestone 7 |
 | Materials and material functions | Graph diff | Milestone 7 |
@@ -117,6 +118,7 @@ Rules:
 - A project makes data assets of its own classes, and the file does not say what a class is made from. So the content decides: an asset that only has settings, all of them read, is shown as a table. One that also has a graph or a timeline is not, because the table would hide it.
 - The file of a level actor has a name made of random letters, so the view starts with the label that the editor shows. Each component has its own table, and what the engine computes is left out.
 - The actors of a map are sorted by label, because their order in the file means nothing. An actor that is attached to another one is under it.
+- What a Blueprint changes in a component of its C++ class is saved with the class defaults, and what it changes in one of its parent Blueprint in a list of overrides. Both are rows of the table of components, marked "(inherited)".
 - The settings of a data asset include those of the objects inside it, one line for each value.
 - In Blueprints, every link is stored on both of its ends. If the two ends disagree, show the graph with a warning.
 
