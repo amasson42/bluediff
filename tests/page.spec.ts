@@ -522,7 +522,8 @@ test('PCG graphs: a setting of a node and a parameter', async ({ page }) => {
 
 test('MetaSounds: only the new values, in a graph that a script made again', async ({ page }) => {
   await open(page, '5.5_MS_WindLeavesSwirl_v1.uasset', '5.5_MS_WindLeavesSwirl.uasset');
-  await expect(page.locator('.node.changed').first()).toBeVisible();
+  // The view opens on one of them: what is outside of it is not drawn.
+  await expect(page.locator('.node.changed').filter({ visible: true })).not.toHaveCount(0);
   await expect(page.locator('.node.added, .node.removed')).toHaveCount(0);
   await expect(page.getByText('Default of Resonance: 0.3 → 0.15')).toBeVisible();
 });
