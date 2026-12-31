@@ -6,7 +6,7 @@ Bluediff shows Blueprint changes as graphs, inside the pull request and commit p
 
 ## Purpose and scope
 
-Git shows a changed `.uasset` as "binary file changed", so Blueprint changes cannot be reviewed in a pull request. Bluediff adds the missing view: the two versions of the graph, with the changes highlighted, in the page where the review happens.
+Git shows a changed `.uasset` or `.umap` as "binary file changed", so Blueprint changes cannot be reviewed in a pull request. Bluediff adds the missing view: the two versions of the graph, with the changes highlighted, in the page where the review happens.
 
 **Goals**
 
@@ -44,7 +44,7 @@ flowchart LR
   viewer --> page
 ```
 
-1. The script finds the `.uasset` files in the diff page and adds a "Graph" button to each. The button also opens a file that the forge has folded: Gitea and Forgejo fold a file that was only moved, and give no way to unfold it.
+1. The script finds the `.uasset` and `.umap` files in the diff page and adds a "Graph" button to each. The button also opens a file that the forge has folded: Gitea and Forgejo fold a file that was only moved, and give no way to unfold it.
 2. When the user opens one, it downloads the version before and the version after from the forge.
 3. The parser turns each version into a list of graphs, nodes, pins and links.
 4. The diff compares the two, and the viewer draws them in the page.
@@ -88,7 +88,7 @@ The parser stays at a fixed version. It passed its first test on 74 public Bluep
 | Skeletons | Tree of bones, with the place of each one | Milestone 10 |
 | Meshes, animation sequences, sounds, physics assets, and any class that is not in this table | Settings, what the Content Browser says about it (triangles, length), and its preview. The page says what is not compared | Milestone 10 |
 | Behavior trees, environment queries | Graph from top to bottom. Decorators, services and tests are rows of their node | Milestone 10 |
-| Maps and anything else | See the [list](milestones/10-every-other-asset.md) | Milestone 10 |
+| Maps (`.umap`) | List of the actors with their settings, the settings of the world, the levels inside it, and the graphs of the level Blueprint | Milestone 10 |
 
 - v0 supports files saved by Unreal Engine 5.0 to 5.9.
 - A file saved by an unknown newer version is tried anyway, and shown with a warning.
@@ -116,6 +116,7 @@ Rules:
 - A structure is read value by value ("Brush.TintColor"), so that a change names the one value that is different.
 - A project makes data assets of its own classes, and the file does not say what a class is made from. So the content decides: an asset that only has settings, all of them read, is shown as a table. One that also has a graph or a timeline is not, because the table would hide it.
 - The file of a level actor has a name made of random letters, so the view starts with the label that the editor shows. Each component has its own table, and what the engine computes is left out.
+- The actors of a map are sorted by label, because their order in the file means nothing. An actor that is attached to another one is under it.
 - The settings of a data asset include those of the objects inside it, one line for each value.
 - In Blueprints, every link is stored on both of its ends. If the two ends disagree, show the graph with a warning.
 

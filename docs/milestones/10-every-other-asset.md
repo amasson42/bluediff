@@ -15,13 +15,14 @@
 - [x] MetaSounds: graph, with the inputs and variables. A graph that a script made again, with new IDs, is compared by the kind and place of its nodes
 - [x] Level sequences: objects, tracks, sections, keys, and the graphs of their events
 - [x] Meshes, skeletons, animation sequences, sounds and any other kind: settings and preview image, with the bones of a skeleton and the graph of a sound cue
-- [ ] Maps: the actors in a `.umap`
+- [x] Maps: the actors in a `.umap`, with their settings and those of the world, and the level Blueprint
 
 ## Limits
 
 - The file of an actor has a name made of random letters, and the list of files of the forge shows only that. The label of the actor appears when its graph is opened.
 - A folder of the Outliner is a file of its own. An actor only has the ID of its folder.
-- The shape of a landscape is not compared.
+- When a map saves each actor in a file of its own, its `.umap` only has the settings of the world. The page says where the actors are.
+- The shape of a landscape, and the light that is built into a map, are not compared.
 - The hierarchy of a control rig (bones, controls, nulls) is in a format that changes with each engine. It is not compared, and the page says so.
 - The options of a Niagara module that are an enumeration of the engine show as "NewEnumerator1": their names are not in the asset.
 - The shape of a mesh, the movement of the bones in an animation and the sound of a wave are not compared. The page says so, and shows how many triangles or seconds there are.

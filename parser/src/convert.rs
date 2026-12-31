@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{actor, anim, data, editor_graph, image, material, metasound, names, niagara, other, pcg, rig, sequence, state_tree, table, widget};
+use crate::{actor, anim, data, editor_graph, image, material, metasound, names, niagara, other, pcg, rig, sequence, state_tree, table, widget, world};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -47,6 +47,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
     // The file of an actor can also hold the meshes and materials that were made for it.
     let main = actor
         .or_else(|| find(&|o| is_blueprint_class(&o.class)))
+        .or_else(|| find(&|o| o.class == "World"))
         .or_else(|| find(&|o| material::is_material(&o.class) || table::rows(o).is_some()))
         .or_else(|| find(&image::is_texture))
         .or_else(|| find(&|o| editor_graph::find(&src, o).is_some()))
@@ -74,6 +75,11 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         let graphs = if rig::is_rig(&src) { rig::graphs(&src) } else { src.graphs(main, &mut warnings) };
         notes.extend(rig::note(&src));
         Content { graphs, blueprint: Some(src.blueprint(main)), widgets: widget::tree(&src, main, &mut warnings), tables: widget::tables(&src, main), ..Default::default() }
+    } else if main.class == "World" {
+        notes.extend(world::notes(&src, main));
+        let bp = world::blueprint(&src, main);
+        let graphs = bp.map(|bp| src.graphs(bp, &mut warnings)).unwrap_or_default();
+        Content { graphs, blueprint: bp.map(|bp| src.blueprint(bp)), widgets: world::tree(&src, main), tree_title: "Actors", tables: world::tables(&src, main), ..Default::default() }
     } else if table::rows(main).is_some() {
         Content { tables: table::tables(&src, main), ..Default::default() }
     } else if material::is_material(&main.class) {

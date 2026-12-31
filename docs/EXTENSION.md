@@ -37,7 +37,7 @@ The extension runs on no site until you choose one.
 1. Open a page of your forge.
 2. Click the Bluediff icon in the toolbar, then **Turn on for** your site, and accept the browser's question.
 
-Each `.uasset` file of a commit, pull request, merge request or comparison now has a **Graph** button. The same menu lists your sites and turns them off.
+Each `.uasset` and `.umap` file of a commit, pull request, merge request or comparison now has a **Graph** button. The same menu lists your sites and turns them off.
 
 ## When the forge keeps its files on S3
 

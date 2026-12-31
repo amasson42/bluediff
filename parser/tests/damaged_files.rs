@@ -45,7 +45,7 @@ fn damaged_files_never_crash() {
     let mut originals: Vec<(String, Vec<u8>)> = std::fs::read_dir(folder)
         .unwrap()
         .map(|f| f.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|e| e == "uasset"))
+        .filter(|p| p.extension().is_some_and(|e| e == "uasset" || e == "umap"))
         .map(|p| (p.file_name().unwrap().to_string_lossy().to_string(), std::fs::read(&p).unwrap()))
         .collect();
     originals.sort();

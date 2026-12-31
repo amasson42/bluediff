@@ -20,6 +20,7 @@ mod table;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 mod widget;
+mod world;
 
 use model::Model;
 use rust_uasset::Asset;

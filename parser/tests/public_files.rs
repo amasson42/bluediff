@@ -23,7 +23,7 @@ fn files() -> Vec<PathBuf> {
         .chain(extra)
         .flat_map(|d| std::fs::read_dir(d).unwrap())
         .map(|f| f.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|e| e == "uasset"))
+        .filter(|p| p.extension().is_some_and(|e| e == "uasset" || e == "umap"))
         .collect();
     out.sort();
     out
@@ -623,6 +623,29 @@ fn every_other_kind() {
     assert_eq!((g.name.as_str(), g.nodes.len()), ("Sound Cue", 7));
     let player = g.nodes.iter().find(|n| n.subtitle == "A_Spider_LegLrg01").unwrap();
     assert_eq!((player.title.as_str(), player.pins[0].links.len()), ("Wave Player", 1));
+}
+
+#[test]
+fn maps() {
+    let names = |m: &Model| m.widgets.iter().map(|w| w.name.clone()).collect::<Vec<_>>();
+    let (old, new) = (load("5.8_L_KPS_Stage_v1.umap"), load("5.8_L_KPS_Stage.umap"));
+    assert_eq!((new.class.as_str(), new.tree_title), ("World", "Actors"));
+    assert_eq!(names(&old), ["Floor", "PlayerStart"]);
+    assert_eq!(names(&new), ["Floor", "Floor_1", "PlayerStart"]);
+    let floor = new.widgets.iter().find(|w| w.name == "Floor_1").unwrap();
+    assert_eq!(floor.class, "Static Mesh Actor");
+    assert!(floor.properties.iter().any(|p| p.name == "StaticMeshComponent0.RelativeLocation" && p.value == "(X=0.0, Y=11600.0, Z=-0.5)"));
+
+    // The brush of the editor is not an actor of the level.
+    let m = load("5.2_RoomStart.umap");
+    assert_eq!(names(&m), ["BspMesh", "NavMeshBoundsVolume", "PlayerStart", "RecastNavMesh-Default"]);
+    assert_eq!((m.graphs[0].name.as_str(), m.graphs[0].nodes.len()), ("EventGraph", 2));
+    assert!(m.tables.iter().any(|t| t.title == "World settings"));
+
+    // Since 5.0, a level can save each actor in its own file.
+    let m = load("5.7_Lvl_Spin.umap");
+    assert!(m.widgets.is_empty());
+    assert!(m.notes[0].contains("__ExternalActors__"));
 }
 
 /// Settings that the parser could not read would show as "<undecoded …>".

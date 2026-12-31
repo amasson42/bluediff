@@ -4,7 +4,7 @@
 
 The design is in [DESIGN.md](../DESIGN.md).
 
-**Approach:** a script added to the forge's pages. For each changed `.uasset`, it downloads both versions from the forge with the user's own login, reads them in the browser, and draws the two graphs with the changes highlighted. There is no separate server, database or login, and no file leaves the browser.
+**Approach:** a script added to the forge's pages. For each changed `.uasset` or `.umap`, it downloads both versions from the forge with the user's own login, reads them in the browser, and draws the two graphs with the changes highlighted. There is no separate server, database or login, and no file leaves the browser.
 
 | # | Milestone | What you have at the end |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ The design is in [DESIGN.md](../DESIGN.md).
 
 | Requirement | Answer | Limit |
 | --- | --- | --- |
-| Graph diff injected in the page | The script adds the viewer to each `.uasset` in the diff | |
+| Graph diff injected in the page | The script adds the viewer to each `.uasset` and `.umap` in the diff | |
 | Gitea 1.19 or newer, and Forgejo | One script for both. The page markers and download addresses it needs are the same from Gitea 1.19 to 28.5 and in Forgejo | |
 | Any other self-hosted git | GitLab is done. For others, a small adapter per forge, with a [guide](../ADAPTERS.md). A browser extension covers forges that cannot load a custom script | Each forge needs its own adapter |
 | LFS on S3 or on local disk | The script downloads through the forge, which reads the file from wherever it is stored | On Forgejo with `SERVE_DIRECT = true`, and on GitLab without `proxy_download`, the S3 bucket must allow requests from the forge's address. The extension does not need this |
@@ -46,6 +46,8 @@ Checked by running it: the parser, on 261 public Blueprints and on damaged files
 Other kinds of assets, on about 300 public files and older versions of them. UI widgets from 5.0 to 5.9, except 5.4. Animation Blueprints from 5.0 to 5.8, except 5.5. Materials, functions and instances from 5.0 to 5.8, except 5.1 and 5.6. Data tables from 5.3 to 5.8, except 5.5.
 
 Assets that hold only data, on about 700 public files and older versions of them. Data assets from 5.0 to 5.9. Structures from 5.0 to 5.6, except 5.2, 5.3 and 5.5. Enumerations from 5.1 to 5.8, except 5.2 and 5.7. Curves from 5.0 to 5.6. Curve tables from 5.4 to 5.7, except 5.5. String tables from 5.4, 5.5 and 5.9.
+
+Every other kind, on about 470 public files and 300 older versions of them. Those with few files: control rigs (4) from 5.4 and 5.8, PCG graphs (6) from 5.6 and 5.8, environment queries (6) from 5.2 and 5.3. Maps (28) from 5.0 to 5.8, except 5.1, and Niagara effects (35) from 5.0 to 5.8.
 
 Checked on real servers, in private repositories: the last release of each Gitea series from 1.19 to 28.5, and Forgejo 1.21, 7, 10, 11, 13, 15, 16 and 17, in Chromium, Firefox and WebKit. LFS on S3, on S3 with `SERVE_DIRECT`, and a forge under a sub-path, on the newest versions only.
 

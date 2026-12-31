@@ -10,7 +10,7 @@ use crate::model::{Entry, Table};
 use crate::{names, table};
 
 /// What the engine computes, or that only says how the file was made.
-const NOISE: &[&str] = &[
+pub const NOISE: &[&str] = &[
     "ActorGuid", "ActorLabel", "ActorInstanceGuid", "ActorContentBundleGuid", "FolderLabel", "RootComponent", "InstanceComponents", "BlueprintCreatedComponents", "AssetImportData",
     "CreationMethod", "UCSSerializationIndex", "UCSModifiedProperties", "bNetAddressable", "LightingGuid", "LightGuid", "StateId", "MapBuildDataId", "VisibilityId",
     "StaticMeshDerivedDataKey", "StaticMeshImportVersion", "MaterialStreamingRelativeBoxes", "StreamingTextureData", "bIsValidTextureStreamingBuiltData",

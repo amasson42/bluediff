@@ -1,6 +1,6 @@
 // Gitea from 1.19, and Forgejo. Only uses what their web pages use, because the API does not accept the browser's login.
 
-import { DownloadError, type Adapter, type ChangedFile, type Conflict, type Versions } from './adapter';
+import { DownloadError, isAsset, type Adapter, type ChangedFile, type Conflict, type Versions } from './adapter';
 import { decodePath, download, encodePath, notFound, remember } from './download';
 import { parseDiff, type DiffEntry } from './diff-file';
 import { blobId } from './sha1';
@@ -49,7 +49,7 @@ export function gitea(): Adapter | undefined {
       const { oldFilename = '', newFilename = '' } = box.dataset;
       const actions = box.querySelector<HTMLElement>('.diff-file-header-actions');
       const body = box.querySelector<HTMLElement>('.diff-file-body');
-      if (actions && body && newFilename.toLowerCase().endsWith('.uasset')) out.push({ box, actions, body, oldPath: oldFilename || newFilename, newPath: newFilename });
+      if (actions && body && isAsset(newFilename)) out.push({ box, actions, body, oldPath: oldFilename || newFilename, newPath: newFilename });
     }
     return out;
   };

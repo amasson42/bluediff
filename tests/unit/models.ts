@@ -3,9 +3,9 @@ import type { Model } from '../../src/model';
 
 const wasm = new WebAssembly.Module(readFileSync('parser/target/wasm32-unknown-unknown/release/bluediff_parser.wasm'));
 
-/** Reads a test Blueprint with the real parser. */
+/** Reads a test file with the real parser. Only the name of a map needs its extension. */
 export function load(name: string): Model {
-  const file = readFileSync(`parser/tests/assets/${name}.uasset`);
+  const file = readFileSync(`parser/tests/assets/${/\.(uasset|umap)$/.test(name) ? name : `${name}.uasset`}`);
   const parser = new WebAssembly.Instance(wasm).exports as any;
   const input = parser.bluediff_alloc(file.length);
   new Uint8Array(parser.memory.buffer, input, file.length).set(file);

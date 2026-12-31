@@ -6,7 +6,7 @@ import type { Model } from '../src/model';
 import { load } from './unit/models';
 
 const assets = 'parser/tests/assets';
-const supported = readdirSync(assets).filter((f) => f.endsWith('.uasset') && f !== '4.27_Redirector.uasset');
+const supported = readdirSync(assets).filter((f) => /\.(uasset|umap)$/.test(f) && f !== '4.27_Redirector.uasset');
 const enemy = '5.2_BP_Enemy.uasset';
 const notification = ['5.6_WBP_Notification_v1.uasset', '5.6_WBP_Notification.uasset'];
 
@@ -33,7 +33,7 @@ test('every test file opens, and all its nodes and links are drawn', async ({ pa
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   for (const file of supported) {
-    const { graphs } = load(file.replace('.uasset', ''));
+    const { graphs } = load(file);
     await page.locator('#clear').click({ force: true, timeout: 1000 }).catch(() => {});
     await choose(page, file);
     await expect(page.locator('.item')).not.toHaveCount(0);
@@ -534,6 +534,22 @@ test('level sequences: the keys that moved', async ({ page }) => {
   await page.locator('.widget.changed').first().click();
   await expect(page.locator('.details')).toContainText('Location Z');
   await expect(page.locator('.details')).toContainText('0 s: -1500, cubic');
+});
+
+test('maps: the actors, the settings of the world and the level Blueprint', async ({ page }) => {
+  await open(page, '5.8_L_KPS_Stage_v1.umap', '5.8_L_KPS_Stage.umap');
+  await expect(page.locator('.summary')).toContainText('L_KPS_Stage');
+  await expect(page.locator('.widget.added')).toHaveCount(1);
+  await expect(page.locator('.widget.changed, .widget.removed')).toHaveCount(0);
+  await page.locator('.widget.added').click();
+  await expect(page.locator('.details')).toContainText('SM_Template_Map_Floor');
+  await expect(page.locator('.details')).toContainText('Y=11600.0');
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await choose(page, '5.2_RoomStart.umap');
+  await page.getByRole('button', { name: 'Actors' }).click();
+  await expect(page.locator('.widget')).toHaveCount(4);
+  await page.getByRole('button', { name: 'EventGraph' }).click();
+  await expect(page.locator('.node')).toHaveCount(2);
 });
 
 test('skeletons and meshes: bones, settings and the preview', async ({ page }) => {

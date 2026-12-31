@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const { FORGE_API: url = process.env.FORGE_URL, FORGE_NAME: name } = process.env;
-const asset = (f) => readFileSync(`parser/tests/assets/${f}.uasset`);
+const asset = (f) => readFileSync(`parser/tests/assets/${f.endsWith('.umap') ? f : `${f}.uasset`}`);
 const password = 'only-for-tests-1';
 const onGitlab = process.env.FORGE_KIND === 'gitlab';
 const login = (user) => `Basic ${btoa(`${user}:${password}`)}`;
@@ -117,7 +117,7 @@ async function fill(repo, lfs) {
   const special = 'Content/Ünï #1 & 100%/BP "Enemy"+.uasset';
 
   write('README.md', '# Test\n');
-  if (lfs) write('.gitattributes', '*.uasset filter=lfs diff=lfs merge=lfs -text\n');
+  if (lfs) write('.gitattributes', '*.uasset filter=lfs diff=lfs merge=lfs -text\n*.umap filter=lfs diff=lfs merge=lfs -text\n');
   await put('Content/WBP_Notification.uasset', '5.6_WBP_Notification_v1');
   await put('Content/WBP_HomeScreen.uasset', '5.8_WBP_HomeScreen_v1');
   await put('Content/Old/BP_Deleted.uasset', '5.3_Helm_BP');
@@ -128,6 +128,8 @@ async function fill(repo, lfs) {
   await put('Content/DA_UI.uasset', '5.5_DA_UI');
   await put('Content/ST_Menu.uasset', '5.5_ST_GDM_Japanese_v1');
   await put('Content/__ExternalActors__/Map/0/AB/0Q1ZK3VXJ5.uasset', '5.8_PlayerStart_v1');
+  await put('Content/Stage.umap', '5.8_L_KPS_Stage_v1.umap');
+  await put('Content/T_Checker.uasset', '5.4_T_UVChecker_v1');
   const root = commit('First');
 
   await put('Content/WBP_HomeScreen.uasset', '5.8_WBP_HomeScreen_v3');
@@ -154,6 +156,8 @@ async function fill(repo, lfs) {
   await put('Content/DA_UI.uasset', '5.6_DA_UI');
   await put('Content/ST_Menu.uasset', '5.5_ST_GDM_Japanese');
   await put('Content/__ExternalActors__/Map/0/AB/0Q1ZK3VXJ5.uasset', '5.8_PlayerStart');
+  await put('Content/Stage.umap', '5.8_L_KPS_Stage.umap');
+  await put('Content/T_Checker.uasset', '5.4_T_UVChecker');
   commits.mesh = commit('Change other kinds of assets');
   write('README.md', '# Changed\n');
   const head = (commits.text = commit('Change the text'));

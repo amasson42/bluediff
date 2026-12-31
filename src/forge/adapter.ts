@@ -23,6 +23,9 @@ export interface ChangedFile {
   newPath: string;
 }
 
+/** Whether Bluediff can show this file: a map is an asset too. */
+export const isAsset = (path = '') => /\.(uasset|umap)$/i.test(path);
+
 export interface Versions {
   before?: Blob;
   after?: Blob;

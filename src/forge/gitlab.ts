@@ -4,7 +4,7 @@
 // the paths come from the lists that the page itself uses, and the commits from the API.
 // A compare page only has names of branches. The API gives their commits.
 
-import { DownloadError, type Adapter, type ChangedFile, type Conflict, type Versions } from './adapter';
+import { DownloadError, isAsset, type Adapter, type ChangedFile, type Conflict, type Versions } from './adapter';
 import { decodePath, download, encodePath, notFound, remember } from './download';
 import { sha1 } from './sha1';
 
@@ -57,7 +57,7 @@ export function gitlab(): Adapter | undefined {
     const out: ChangedFile[] = [];
     const add = (box: HTMLElement, paths: Paths | undefined, actions: string, body: string) => {
       const [top, content] = [box.querySelector<HTMLElement>(actions), box.querySelector<HTMLElement>(body)];
-      if (top && content && paths?.new_path.toLowerCase().endsWith('.uasset')) out.push({ box, actions: top, body: content, oldPath: paths.old_path, newPath: paths.new_path });
+      if (top && content && paths && isAsset(paths.new_path)) out.push({ box, actions: top, body: content, oldPath: paths.old_path, newPath: paths.new_path });
     };
     for (const box of document.querySelectorAll<HTMLElement>('diff-file[data-file-data]')) add(box, fileData(box), '.rd-diff-file-info', '.rd-diff-file-body');
     for (const box of document.querySelectorAll<HTMLElement>('.diff-file.file-holder')) {

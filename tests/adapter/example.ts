@@ -1,6 +1,6 @@
 // The smallest useful adapter, for the pretend forge of this folder. Copy it to src/forge/ to start a new one.
 
-import type { Adapter, ChangedFile } from '../../src/forge/adapter';
+import { isAsset, type Adapter, type ChangedFile } from '../../src/forge/adapter';
 import { download, notFound } from '../../src/forge/download';
 
 export function example(): Adapter | undefined {
@@ -28,7 +28,7 @@ export function example(): Adapter | undefined {
         const path = box.dataset.file ?? '';
         const actions = box.querySelector<HTMLElement>('.tools');
         const body = box.querySelector<HTMLElement>('.content');
-        if (actions && body && path.toLowerCase().endsWith('.uasset')) out.push({ box, actions, body, oldPath: path, newPath: path });
+        if (actions && body && isAsset(path)) out.push({ box, actions, body, oldPath: path, newPath: path });
       }
       return out;
     },

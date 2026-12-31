@@ -11,12 +11,12 @@ These files come from public projects and keep their own licenses. The number in
 | `5.0_wbp_FeatureID` | [Esri/arcgis-maps-sdk-unreal-engine-samples](https://github.com/Esri/arcgis-maps-sdk-unreal-engine-samples) | Apache-2.0 |
 | `5.0_JapaneseMapleLeafCurveBase` | [EmbarrassingMoment/ProceduralDrawingMaterialSamples](https://github.com/EmbarrassingMoment/ProceduralDrawingMaterialSamples) | MIT, Copyright (c) 2022 EmbarrassingMoment(くろれきし) |
 | `5.0_MS_Explosion`, `5.7_MS_Explosion`, `5.1_ABP_Bomber`, `5.2_ABP_Bomber`, `5.5_DA_UI`, `5.6_DA_UI`, `5.5_WBP_HUD`, `5.7_DT_GameDifficulty`, `5.7_MI_Bomb_Blue`, `5.7_ST_GameState`, `5.7_SM_PlayerArrowStart`, and the `_v1` of the last four | [JanSeliv/Bomber](https://github.com/JanSeliv/Bomber) | MIT, Copyright (c) Yevhenii Selivanov |
-| `5.2_BT_Enemy` | [BenPyton/DungeonExample](https://github.com/BenPyton/DungeonExample) | CC0-1.0 |
+| `5.2_BT_Enemy`, `5.2_RoomStart.umap` | [BenPyton/DungeonExample](https://github.com/BenPyton/DungeonExample) | CC0-1.0 |
 | `5.2_BP_Enemy`, `5.2_M_Background`, `5.2_MI_Background`, `5.2_NS_BreakBlock` | [YspCoder/PixelAdventure2D-UE5](https://github.com/YspCoder/PixelAdventure2D-UE5) | CC0-1.0 |
 | `5.3_ABP_Boss` | [M-U-T-E/basic-action-combat-proto](https://github.com/M-U-T-E/basic-action-combat-proto) | MIT, Copyright (c) 2026 mute. |
 | `5.3_A_Spider_LegLrg_Cue`, `5.3_EQ_FindFleeLocation` | [rolandsarosy/unreal-engine-cpp-multiplayer-course](https://github.com/rolandsarosy/unreal-engine-cpp-multiplayer-course) | MIT, Copyright (c) 2024 Roland Sárosy |
 | `5.3_CityLevelSequence`, `5.3_GameplayLevelsDataTableBP`, `5.3_Sedan_TorqueCurve` | [ScrappyCocco/UETrafficGame](https://github.com/ScrappyCocco/UETrafficGame) | MIT, Copyright (c) 2023 Michele |
-| `5.2_LS_DemoWarmUp`, `5.3_LS_SequencerSample`, `5.3_LS_SequencerSample_v1`, `5.3_SK_Skirt`, `5.8_SK_Skirt` | [pafuhana1213/KawaiiPhysics](https://github.com/pafuhana1213/KawaiiPhysics) | MIT, Copyright (c) 2019-2026 pafuhana1213 |
+| `5.2_LS_DemoWarmUp`, `5.3_LS_SequencerSample`, `5.3_LS_SequencerSample_v1`, `5.3_SK_Skirt`, `5.8_SK_Skirt`, `5.8_L_KPS_Stage.umap`, `5.8_L_KPS_Stage_v1.umap` | [pafuhana1213/KawaiiPhysics](https://github.com/pafuhana1213/KawaiiPhysics) | MIT, Copyright (c) 2019-2026 pafuhana1213 |
 | `5.3_Helm_BP`, `5.5_Helm_BP` | [MarcedForLife/UnrealBPInspect](https://github.com/MarcedForLife/UnrealBPInspect) | Apache-2.0 |
 | `5.3_W_MainHud` | [baghelsachin47/EndlessRunner](https://github.com/baghelsachin47/EndlessRunner) | Apache-2.0 |
 | `5.4_AC_Combat`, `5.4_AM_BasicAttackB`, `5.4_CT_Damage`, `5.4_DA_Sword`, `5.4_DT_Weather`, `5.4_E_DamageType`, `5.4_MF_Weather`, `5.4_S_InventoryItem`, `5.4_T_Skill`, `5.4_T_UVChecker`, and the `_v1` of `5.4_AM_BasicAttackB`, `5.4_DT_Weather`, `5.4_E_DamageType`, `5.4_S_InventoryItem` and `5.4_T_UVChecker` | [polygonvariable/open-rpg-template](https://github.com/polygonvariable/open-rpg-template) | MIT, Copyright (c) 2024 Ayush Paul Tirkey |
@@ -26,6 +26,7 @@ These files come from public projects and keep their own licenses. The number in
 | `5.6_BP_VRPawn`, `5.6_WBP_Notification`, `5.6_WBP_Notification_v1` | [IGL5/UAVisualizer_VR](https://github.com/IGL5/UAVisualizer_VR) | Apache-2.0 |
 | `5.6_MPC_Grass`, `5.6_PCG_Grass_GPU` | [tempo-sim/Tempo](https://github.com/tempo-sim/Tempo) | Apache-2.0 |
 | `5.7_WBP_FriendEntry` | [guillemalqueza/Multiplayer-Social-Framework-Sample](https://github.com/guillemalqueza/Multiplayer-Social-Framework-Sample) | MIT, Copyright (c) 2026 Guillem Alqueza Mayench |
+| `5.7_Lvl_Spin.umap` | [mintleave/HelloUE](https://github.com/mintleave/HelloUE) | MIT, Copyright (c) 2026 小梓 (daizicun@163.com) |
 | `5.8_DT_Products` | [ONE-store/onesdk_unreal](https://github.com/ONE-store/onesdk_unreal) | Apache-2.0 |
 | `5.6_NS_Damage` | [Teivrim/UE-Gameplay-Kit](https://github.com/Teivrim/UE-Gameplay-Kit) | MIT, Copyright (c) 2026 TEIVRIM |
 | `5.7_BS_Move`, `5.8_CR_Humanoid_CtrlIK` | [BxKangKi/UE5-V3DSimulator](https://github.com/BxKangKi/UE5-V3DSimulator) | MIT, Copyright (c) 2026 BxKangKi |

@@ -1,9 +1,15 @@
 import { expect, test } from '@playwright/test';
+import { isAsset } from '../../src/forge/adapter';
 import { parseDiff } from '../../src/forge/diff-file';
 import { createHash } from 'node:crypto';
 import { giteaPage } from '../../src/forge/gitea';
 import { gitlabPage } from '../../src/forge/gitlab';
 import { blobId } from '../../src/forge/sha1';
+
+test('knows which files are assets', () => {
+  expect(['Content/A.uasset', 'Content/Maps/City.umap', 'B.UASSET'].every(isAsset)).toBe(true);
+  expect(['README.md', 'Content/A.uasset.txt', 'umap', 'Content/A.uexp', ''].some(isAsset)).toBe(false);
+});
 
 test('knows which pages have a diff', () => {
   const sha = 'a'.repeat(40);

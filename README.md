@@ -2,7 +2,7 @@
 
 Shows Unreal Engine Blueprint diffs as graphs, inside the commit, pull request and compare pages of Gitea, Forgejo and GitLab.
 
-It also shows the widgets, bindings and animations of UI widgets, the state machines of animation Blueprints, materials with their functions and instances, data tables, data assets, structures, enumerations, curves, string tables, textures, behavior trees, state trees, animation montages, blend spaces, control rigs, Niagara effects, PCG graphs, MetaSounds, level sequences, sound cues, skeletons, and the actors of a level that are saved in a file each. For any other asset, such as a mesh or a sound, it shows the settings and the preview.
+It also shows the widgets, bindings and animations of UI widgets, the state machines of animation Blueprints, materials with their functions and instances, data tables, data assets, structures, enumerations, curves, string tables, textures, behavior trees, state trees, animation montages, blend spaces, control rigs, Niagara effects, PCG graphs, MetaSounds, level sequences, sound cues, skeletons, and maps, with their actors in the `.umap` or in a file each. For any other asset, such as a mesh or a sound, it shows the settings and the preview.
 
 For a file in a merge conflict, it shows what each side changed and where they collide. It does not merge: the changes of one side are to be redone in the Unreal editor.
 
@@ -77,7 +77,7 @@ tests/forges/run.sh gitea/gitea:28.5.0    # then, in a real forge
 
 | Folder | Content |
 | --- | --- |
-| [parser/](parser/README.md) | Reads `.uasset` files. Rust, compiled to WebAssembly |
+| [parser/](parser/README.md) | Reads `.uasset` and `.umap` files. Rust, compiled to WebAssembly |
 | [src/parser/](src/parser) | Runs the parser in a web worker, with time and size limits |
 | [src/diff/](src/diff) | Compares two versions, or two sides of a conflict with their common ancestor |
 | [src/viewer/](src/viewer) | Draws the graphs and the changes |
