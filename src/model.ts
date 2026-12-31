@@ -14,6 +14,8 @@ export interface Model {
   graphs: Graph[];
   /** The tree of a UI widget. Each one comes after its parent, in the order of the file. */
   widgets?: Widget[];
+  /** What the items of `widgets` are, when they are not the widgets of a UI widget: "States". */
+  treeTitle?: string;
   /** Everything that is best read as rows, besides what `blueprint` holds. */
   tables?: Table[];
   image?: Image;

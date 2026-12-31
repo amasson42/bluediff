@@ -114,7 +114,7 @@ export function createMergeViewer(merge: MergeDiff, options: ViewerOptions = {})
   }
 
   function treeChanges(target: MergeTree): HTMLElement[] {
-    return list('the widgets', target.items.flatMap((w) => {
+    return list(`the ${target.title.toLowerCase()}`, target.items.flatMap((w) => {
       const { name } = (w.after ?? w.before)!;
       const go = () => goTo(w.id);
       const whole = w.who && w.who !== 'conflict' && !w.merged.length ? [line(mark(w.state, w.who), w.who, go, el('strong', {}, name), ` ${WORDS[w.state]}`)] : [];

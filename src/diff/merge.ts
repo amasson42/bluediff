@@ -405,7 +405,7 @@ function mergePins(o: NodeDiff | undefined, t: NodeDiff | undefined, inConflict:
 
 function mergeTree(o: TreeDiff | undefined, t: TreeDiff | undefined): MergeTree {
   const [ours, theirs] = [mapOf(o?.items), mapOf(t?.items)];
-  const items = new Map(pair(ours, theirs).map(([id, a, b]) => [id, mergeItem(id, a, b, !!o, !!t)]));
+  const items = new Map(pair(ours, theirs).map(([id, a, b]) => [id, mergeItem(id, a, b, !!o, !!t, (t ?? o)!.title.replace(/s$/, ''))]));
   // The tree holds the widgets of all versions, each in the parent where it is now.
   const parent = (id: string) => (items.get(id)!.after ?? items.get(id)!.before)!.parent;
   const lists = [o, t].map((tree) => children((tree?.items ?? []).map((w) => ({ ...(w.after ?? w.before)!, id: w.id, parent: parent(w.id) }))));
@@ -431,19 +431,19 @@ function mergeTree(o: TreeDiff | undefined, t: TreeDiff | undefined): MergeTree 
   return { title: (t ?? o)!.title, items: out };
 }
 
-function mergeItem(id: string, o: TreeItem | undefined, t: TreeItem | undefined, hasO: boolean, hasT: boolean): MergeItem {
+function mergeItem(id: string, o: TreeItem | undefined, t: TreeItem | undefined, hasO: boolean, hasT: boolean, word: string): MergeItem {
   const base = o?.before ?? t?.before;
   const start = { id, depth: 0, moved: false, changes: [], before: base, merged: [] };
   if (!base) {
     if (!o || !t) return { ...start, state: 'added', who: o ? 'ours' : 'theirs', after: (o ?? t)!.after };
     const [a, b] = [o.after!, t.after!];
     const differ = JSON.stringify([a.class, a.parent, a.slot, a.properties]) !== JSON.stringify([b.class, b.parent, b.slot, b.properties]);
-    return { ...start, state: 'added', who: differ ? 'conflict' : 'both', after: b, merged: differ ? [{ label: 'Widget with the same name', who: 'conflict', ours: 'added', theirs: 'added' }] : [] };
+    return { ...start, state: 'added', who: differ ? 'conflict' : 'both', after: b, merged: differ ? [{ label: `${word} with the same name`, who: 'conflict', ours: 'added', theirs: 'added' }] : [] };
   }
   const [goneO, goneT] = [hasO && !o?.after, hasT && !t?.after];
   if (goneO || goneT) {
     const other = goneO ? t : o;
-    if (goneO !== goneT && other?.changes.length) return { ...start, state: 'changed', who: 'conflict', after: other.after, merged: [removedAndChanged('Widget', goneO)] };
+    if (goneO !== goneT && other?.changes.length) return { ...start, state: 'changed', who: 'conflict', after: other.after, merged: [removedAndChanged(word, goneO)] };
     return { ...start, state: 'removed', who: who(goneO, goneT) };
   }
   const merged = mergeChanges(o?.changes ?? [], t?.changes ?? []);

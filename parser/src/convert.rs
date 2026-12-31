@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{actor, data, editor_graph, image, material, names, table, widget};
+use crate::{actor, data, editor_graph, image, material, names, state_tree, table, widget};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -50,6 +50,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         .or_else(|| find(&|o| material::is_material(&o.class) || table::rows(o).is_some()))
         .or_else(|| find(&image::is_texture))
         .or_else(|| find(&|o| editor_graph::find(&src, o).is_some()))
+        .or_else(|| find(&state_tree::is_state_tree))
         .or_else(|| find(&|o| data::is_data(&src, o)))
         .ok_or_else(|| ReadError::new("not_supported", unsupported(&src)))?;
     if pkg.uses_unversioned_properties() || pkg.is_filter_editor_only() {
@@ -77,6 +78,8 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         Content { graphs: material::graphs(&src, main), tables: material::tables(&src, main), ..Default::default() }
     } else if let Some(graph) = editor_graph::find(&src, main) {
         Content { graphs: src.graphs_of(vec![graph], &mut warnings), tables: editor_graph::tables(&src, main), ..Default::default() }
+    } else if state_tree::is_state_tree(main) {
+        Content { widgets: state_tree::tree(&src, main), tree_title: "States", tables: state_tree::tables(&src, main), ..Default::default() }
     } else if image::is_texture(main) {
         let picture = image::of(&src, main);
         notes.extend(image::note(picture.as_ref()));
@@ -97,6 +100,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         blueprint: content.blueprint,
         graphs: content.graphs,
         widgets: content.widgets,
+        tree_title: content.tree_title,
         tables: content.tables,
         image: content.image,
         notes,
@@ -110,6 +114,7 @@ pub(crate) struct Content {
     pub blueprint: Option<Blueprint>,
     pub graphs: Vec<Graph>,
     pub widgets: Vec<Widget>,
+    pub tree_title: &'static str,
     pub tables: Vec<Table>,
     pub image: Option<Image>,
 }
@@ -201,13 +206,23 @@ impl<'a> Source<'a> {
     /// `seen` is there when objects of this file are read too. Each one is read once: they can refer to each other.
     fn flatten_into(&self, name: String, v: &Value, out: &mut Vec<Entry>, seen: &mut Option<&mut HashSet<i32>>) {
         let inner = seen.is_some();
-        let has_fields = |v: &Value| v.as_struct().is_some_and(|s| !s.native && !s.fields.is_empty()) || (inner && v.as_object().is_some_and(|i| i > 0));
+        let has_fields = |v: &Value| v.as_struct().is_some_and(|s| s.type_name == "InstancedStruct" || (!s.native && !s.fields.is_empty())) || (inner && v.as_object().is_some_and(|i| i > 0));
         match v {
-            Value::Struct(s) if has_fields(v) => {
+            Value::Struct(s) if !s.native && !s.fields.is_empty() => {
                 for f in &s.fields {
                     self.flatten_into(format!("{name}.{}", clean_field_name(&f.display_name())), &f.value, out, seen);
                 }
             }
+            // A structure of any type: its type, then what is in it.
+            Value::Struct(s) if s.type_name == "InstancedStruct" => match s.get("Value").and_then(|v| v.as_struct()) {
+                Some(value) => {
+                    out.push(Entry { name: name.clone(), value: value.type_name.clone() });
+                    for f in &value.fields {
+                        self.flatten_into(format!("{name}.{}", clean_field_name(&f.display_name())), &f.value, out, seen);
+                    }
+                }
+                None => out.push(Entry { name, value: self.value(v) }),
+            },
             Value::Object(i) if *i > 0 && seen.as_mut().is_some_and(|s| s.insert(*i)) => {
                 let Some(o) = self.object(*i) else { return };
                 out.push(Entry { name: name.clone(), value: names::class(&o.class).into() });

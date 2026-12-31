@@ -9,5 +9,6 @@ Changes made for Bluediff:
 - `src/object.rs`: the "pure cast" flag is also read on `K2Node_ClassDynamicCast`, which saves it like `K2Node_DynamicCast`.
 - `src/property.rs`: in files before 5.4, data too short for a property is not taken for a list of properties. The keys of some curves could not be read.
 - `src/object.rs`, `src/versions.rs`, `src/render/`: the rows of curve tables are read.
+- `src/structs.rs`: `InstancedPropertyBag` is read: the parameters of state trees and PCG graphs.
 
 To update: copy `src/` and `Cargo.toml` from the new version, apply the changes that are still needed, then run all tests.

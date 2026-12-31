@@ -23,6 +23,9 @@ pub struct Model {
     /// The tree of a UI widget. Each one comes after its parent, in the order of the file.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub widgets: Vec<Widget>,
+    /// What the items of `widgets` are, when they are not the widgets of a UI widget: "States".
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub tree_title: &'static str,
     /// Everything that is best read as rows, besides what `blueprint` holds.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tables: Vec<Table>,

@@ -474,6 +474,22 @@ fn behavior_trees() {
     assert_eq!(donut.pins.iter().filter(|p| p.name.starts_with("Test: ")).count(), 3);
 }
 
+#[test]
+fn state_trees() {
+    let m = load("5.7_ST_GameState.uasset");
+    assert_eq!((m.class.as_str(), m.tree_title), ("StateTree", "States"));
+    let item = |class: &str, name: &str| m.widgets.iter().find(|w| w.class == class && w.name == name).unwrap_or_else(|| panic!("{class} {name}"));
+    let starting = item("State", "GameStarting");
+    assert_eq!(starting.parent, item("State", "State").id);
+    // This one starts when the state is over. The other one waits for an event.
+    assert_eq!(item("Transition", "On State Completed → InGame").parent, starting.id);
+    item("Transition", "On Event Event.NewMainMenu.MenuReady → Menu");
+    // Its value comes from another task.
+    let delay = m.widgets.iter().find(|w| w.name == "Delay Task" && w.parent == starting.id).unwrap();
+    assert!(delay.properties.iter().any(|p| p.name == "Duration" && p.value == "← Game State Get Data Asset Info.StartingCountdown"));
+    assert_eq!(table(&m, "Settings"), [["ContextActorClass", "/Script/Bomber.BmrGameState"]]);
+}
+
 /// Settings that the parser could not read would show as "<undecoded …>".
 #[test]
 fn every_value_is_read() {

@@ -124,7 +124,7 @@ export function diffModels(before: Model | undefined, after: Model | undefined, 
   const rank = (g: GraphDiff) => ['changed', 'added', 'removed', 'moved', 'same'].indexOf(g.state);
   // `sort` keeps the order of equal items.
   graphs.sort((x, y) => rank(x) - rank(y));
-  return { single, before, after, graphs, tree: diffWidgets(old?.widgets, now.widgets, single), tables: tables(old, now, single, numbered) };
+  return { single, before, after, graphs, tree: diffWidgets(old?.widgets, now.widgets, single, now.treeTitle ?? old?.treeTitle), tables: tables(old, now, single, numbered) };
 }
 
 /** Tells each node which graphs are inside it. */

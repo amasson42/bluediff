@@ -108,7 +108,7 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
       else if (w.state === 'moved' && !w.changes.length) lines.push(line(sign('moved'), 'moved', go, name));
       for (const c of w.changes) lines.push(line(sign(w.state), w.state, go, el('strong', {}, name), ` ${describe(c)}`));
     }
-    return [el('h2', {}, 'Changes in the widgets'), ...(lines.length ? lines : [el('p', { className: 'quiet' }, 'No change in the widgets.')])];
+    return [el('h2', {}, `Changes in the ${tree.title.toLowerCase()}`), ...(lines.length ? lines : [el('p', { className: 'quiet' }, `No change in the ${tree.title.toLowerCase()}.`)])];
   }
 
   function showWidget(w: TreeItem | undefined) {

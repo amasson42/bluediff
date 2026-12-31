@@ -1,6 +1,6 @@
 //! Natively serialized structs (immutable core types and structs with custom Serialize).
 
-use crate::errors::Result;
+use crate::errors::{ParseError, Result};
 use crate::property::{PropReader, Property, StructValue, Value};
 use crate::reader::Reader;
 use crate::versions::custom;
@@ -55,6 +55,46 @@ pub fn may_be_tagged(name: &str) -> bool {
     !CORE_IMMUTABLE.contains(&name)
 }
 
+fn property_bag(pr: &PropReader, r: &mut Reader, end: usize, plain: usize, noted: usize, depth: u32) -> Result<Vec<Property>> {
+    let bad = || ParseError::Unsupported("property bag".into());
+    let count = r.i32()?;
+    if !(0..=10_000).contains(&count) {
+        return Err(bad());
+    }
+    let mut names = vec![];
+    for _ in 0..count {
+        r.bytes(4 + 16)?;
+        names.push(pr.pkg.read_fname(r)?);
+        r.u8()?;
+        let containers = r.u8()?;
+        if containers > 2 {
+            return Err(bad());
+        }
+        r.bytes(containers as usize)?;
+        let notes = r.u32()?;
+        if notes == 1 {
+            for _ in 0..r.i32()?.clamp(0, 1000) {
+                pr.pkg.read_fname(r)?;
+                r.fstring()?;
+            }
+        } else if notes != 0 {
+            return Err(bad());
+        }
+        r.bytes(if notes == 1 { noted } else { plain })?;
+    }
+    let size = r.i32()?;
+    if size < 0 || r.pos() + size as usize != end {
+        return Err(bad());
+    }
+    let values = pr.read_properties(r, end, depth + 1)?;
+    if r.pos() != end {
+        return Err(bad());
+    }
+    // A value that is zero or empty is not written.
+    let missing = names.into_iter().filter(|n| !values.iter().any(|v| v.name == *n)).map(|n| Property::new(n, Value::Str("default".into()))).collect::<Vec<_>>();
+    Ok(values.into_iter().chain(missing).collect())
+}
+
 pub fn has_native_parser(name: &str) -> bool {
     CORE_IMMUTABLE.contains(&name)
         || matches!(
@@ -65,7 +105,7 @@ pub fn has_native_parser(name: &str) -> bool {
                 | "RichCurveKey" | "SimpleCurveKey" | "ExpressionInput" | "MaterialAttributesInput"
                 | "ColorMaterialInput" | "ScalarMaterialInput" | "ShadingModelMaterialInput"
                 | "SubstrateMaterialInput" | "VectorMaterialInput" | "Vector2MaterialInput" | "NavAgentSelector"
-                | "InstancedStruct" | "EdGraphPinType" | "NameCurveKey" | "StringCurveKey" | "FontCharacter"
+                | "InstancedStruct" | "InstancedPropertyBag" | "EdGraphPinType" | "NameCurveKey" | "StringCurveKey" | "FontCharacter"
                 | "DeprecateSlateVector2D" | "MovieSceneFrameRange" | "MovieSceneFloatChannel"
                 | "MovieSceneDoubleChannel" | "FontData" | "MaterialOverrideNanite"
         )
@@ -387,6 +427,30 @@ pub fn read_native(pr: &PropReader, r: &mut Reader, name: &str, size: Option<usi
             };
             n.r.seek(end)?;
             sv(name, vec![("StructType", Value::Object(st)), ("Value", inner)])
+        }
+        "InstancedPropertyBag" => {
+            // FInstancedPropertyBag::Serialize (PropertyBag.cpp): a list of fields, then their values as tagged properties.
+            let Some(size) = size else { return Ok(None) };
+            let start = n.r.pos();
+            let end = start + size;
+            if size > n.r.remaining() || size < 4 {
+                return Ok(None);
+            }
+            let has_data = n.r.bool32()?;
+            if !has_data && size == 4 {
+                return Ok(Some(Value::Struct(Box::new(StructValue { type_name: name.into(), fields: vec![], native: false }))));
+            }
+            // What comes after each field changed many times, without a version of its own: 5.8 has 13 bytes, or 21 when the
+            // field has notes. The right layout is the one that ends exactly where the values start.
+            for (plain, noted) in [(0, 0), (0, 4), (13, 21), (13, 17), (4, 4), (4, 8), (12, 12), (12, 16), (8, 8), (8, 12)] {
+                let mut r = n.r.clone();
+                if let Ok(fields) = property_bag(pr, &mut r, end, plain, noted, depth) {
+                    n.r.seek(end)?;
+                    return Ok(Some(Value::Struct(Box::new(StructValue { type_name: name.into(), fields, native: false }))));
+                }
+            }
+            n.r.seek(start)?;
+            return Ok(None);
         }
         "FontData" => {
             // FFontData::Serialize (CompositeFont.cpp); older packages use plain tagged properties.

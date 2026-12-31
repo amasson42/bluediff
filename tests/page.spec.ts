@@ -480,6 +480,15 @@ test('behavior trees: links from top to bottom, and what is inside a node', asyn
   await expect(page.locator('.details')).toContainText('EBTFlowAbortMode::Self');
 });
 
+test('state trees: states with their tasks and transitions', async ({ page }) => {
+  await open(page, '5.7_ST_GameState_v1.uasset', '5.7_ST_GameState.uasset');
+  await expect(page.locator('.tree h2')).toHaveText('States');
+  await expect(page.locator('.widget.changed')).toHaveCount(2);
+  await expect(page.getByText('Changes in the states')).toBeVisible();
+  await page.locator('.widget.changed', { hasText: 'Transition' }).click();
+  await expect(page.locator('.details ins')).toHaveText('On Event Event.NewMainMenu.MenuReady → Menu');
+});
+
 test('lists in a cell, and an asset that is empty', async ({ page }) => {
   const asset = (value: string) => ({ ...load('5.4_DA_Sword'), tables: [{ title: 'Settings', columns: ['Name', 'Value'], rows: [{ id: 'Tags', cells: ['Tags', value] }] }] });
   await fakeModels(page, asset('Red\nGreen'), asset('Red\nBlue\nGreen'));

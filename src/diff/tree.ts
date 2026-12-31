@@ -4,6 +4,7 @@ import type { Entry, Widget } from '../model';
 import { diffEntries, type Change, type State } from './diff';
 
 export interface TreeDiff {
+  /** What the items are: "Widgets", "States". */
   title: string;
   /** Each one after its parent. A removed widget is where it was. */
   items: TreeItem[];
@@ -20,7 +21,7 @@ export interface TreeItem {
   changes: Change[];
 }
 
-export function diffWidgets(before: Widget[] | undefined, after: Widget[] | undefined, single: boolean): TreeDiff | undefined {
+export function diffWidgets(before: Widget[] | undefined, after: Widget[] | undefined, single: boolean, title = 'Widgets'): TreeDiff | undefined {
   if (!before?.length && !after?.length) return undefined;
   const now = after ?? [];
   const old = sameIds(before ?? [], now);
@@ -52,7 +53,7 @@ export function diffWidgets(before: Widget[] | undefined, after: Widget[] | unde
     }
   };
   add('', 0);
-  return { title: 'Widgets', items };
+  return { title, items };
 }
 
 /** Gives the old widgets the IDs of the new ones. Only names can be compared when one of the engines does not store IDs. */
@@ -60,7 +61,12 @@ export function sameIds(before: Widget[], after: Widget[]): Widget[] {
   const ids = new Set(before.map((w) => w.id));
   const now = new Set(after.map((w) => w.id));
   const names = new Map(after.filter((w) => !ids.has(w.id)).map((w) => [w.name, w.id]));
-  const newId = new Map(before.map((w) => [w.id, now.has(w.id) ? w.id : (names.get(w.name) ?? w.id)]));
+  const newId = new Map(before.map((w) => {
+    const same = now.has(w.id) ? undefined : names.get(w.name);
+    // Tasks can have the same name: each new one is only for one old one.
+    if (same) names.delete(w.name);
+    return [w.id, same ?? w.id];
+  }));
   return before.map((w) => ({ ...w, id: newId.get(w.id)!, parent: newId.get(w.parent) ?? w.parent }));
 }
 
