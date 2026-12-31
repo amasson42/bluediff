@@ -527,6 +527,15 @@ test('MetaSounds: only the new values, in a graph that a script made again', asy
   await expect(page.getByText('Default of Resonance: 0.3 → 0.15')).toBeVisible();
 });
 
+test('level sequences: the keys that moved', async ({ page }) => {
+  await open(page, '5.3_LS_SequencerSample_v1.uasset', '5.3_LS_SequencerSample.uasset');
+  await expect(page.locator('.tree h2')).toHaveText('Tracks');
+  await expect(page.locator('.widget.changed')).toHaveCount(2);
+  await page.locator('.widget.changed').first().click();
+  await expect(page.locator('.details')).toContainText('Location Z');
+  await expect(page.locator('.details')).toContainText('0 s: -1500, cubic');
+});
+
 test('lists in a cell, and an asset that is empty', async ({ page }) => {
   const asset = (value: string) => ({ ...load('5.4_DA_Sword'), tables: [{ title: 'Settings', columns: ['Name', 'Value'], rows: [{ id: 'Tags', cells: ['Tags', value] }] }] });
   await fakeModels(page, asset('Red\nGreen'), asset('Red\nBlue\nGreen'));

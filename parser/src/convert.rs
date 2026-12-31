@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{actor, anim, data, editor_graph, image, material, metasound, names, niagara, pcg, rig, state_tree, table, widget};
+use crate::{actor, anim, data, editor_graph, image, material, metasound, names, niagara, pcg, rig, sequence, state_tree, table, widget};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -50,7 +50,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         .or_else(|| find(&|o| material::is_material(&o.class) || table::rows(o).is_some()))
         .or_else(|| find(&image::is_texture))
         .or_else(|| find(&|o| editor_graph::find(&src, o).is_some()))
-        .or_else(|| find(&|o| state_tree::is_state_tree(o) || anim::is_anim(o) || niagara::is_niagara(o) || pcg::is_pcg(o) || metasound::is_metasound(o)))
+        .or_else(|| find(&|o| state_tree::is_state_tree(o) || anim::is_anim(o) || niagara::is_niagara(o) || pcg::is_pcg(o) || metasound::is_metasound(o) || sequence::is_sequence(&src, o)))
         .or_else(|| find(&|o| data::is_data(&src, o)))
         .ok_or_else(|| ReadError::new("not_supported", unsupported(&src)))?;
     if pkg.uses_unversioned_properties() || pkg.is_filter_editor_only() {
@@ -86,6 +86,9 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         Content { graphs, widgets: niagara::tree(&src, main), tree_title: "Modules", tables: niagara::tables(&src, main), ..Default::default() }
     } else if metasound::is_metasound(main) {
         Content { graphs: metasound::graphs(&src, main), tables: metasound::tables(&src, main), ..Default::default() }
+    } else if sequence::is_sequence(&src, main) {
+        let graphs = sequence::director(&src, main).map(|bp| src.graphs(bp, &mut warnings)).unwrap_or_default();
+        Content { graphs, widgets: sequence::tree(&src, main), tree_title: "Tracks", tables: sequence::tables(&src, main), ..Default::default() }
     } else if pcg::is_pcg(main) {
         Content { graphs: pcg::graphs(&src), tables: pcg::tables(&src, main), ..Default::default() }
     } else if anim::is_anim(main) {

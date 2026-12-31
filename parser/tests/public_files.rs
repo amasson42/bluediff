@@ -576,6 +576,30 @@ fn metasounds() {
     assert!(table(&m, "Inputs").contains(&vec!["WindDrive", "Float", "0.3"]));
 }
 
+#[test]
+fn level_sequences() {
+    let m = load("5.3_CityLevelSequence.uasset");
+    assert_eq!((m.class.as_str(), m.tree_title), ("LevelSequence", "Tracks"));
+    let item = |class: &str, name: &str| m.widgets.iter().find(|w| w.class == class && w.name == name).unwrap_or_else(|| panic!("{class} {name}"));
+    let camera = item("Cine Camera Actor", "CineCameraActor3");
+    assert_eq!(item("Cine Camera Component", "CameraComponent").parent, camera.id);
+    let moves = item("3D Transform track", "3D Transform");
+    assert_eq!(moves.parent, camera.id);
+    let section = m.widgets.iter().find(|w| w.parent == moves.id).unwrap();
+    assert!(section.properties.iter().any(|p| p.name == "Location X" && p.value.starts_with("0 s: -10000, cubic\n10 s: 2500, cubic\n")));
+    // A camera cut says which camera, and not its ID.
+    assert_eq!(item("Section", "CineCameraActor3").parent, item("Camera Cut track", "Camera Cut").id);
+    assert!(table(&m, "Settings").contains(&vec!["End", "70.4833 s"]));
+
+    // The events of a sequence are graphs.
+    let m = load("5.2_LS_DemoWarmUp.uasset");
+    assert!(m.graphs.iter().any(|g| g.name == "Sequencer Events" && g.nodes.len() == 6));
+    // The animation is next to the curve of its weight.
+    let m = load("5.3_LS_SequencerSample.uasset");
+    let play = m.widgets.iter().find(|w| w.properties.iter().any(|p| p.name == "Params.Animation")).unwrap();
+    assert!(play.properties.iter().any(|p| p.name == "Params.Weight" && p.value == "always 1"));
+}
+
 /// Settings that the parser could not read would show as "<undecoded …>".
 #[test]
 fn every_value_is_read() {

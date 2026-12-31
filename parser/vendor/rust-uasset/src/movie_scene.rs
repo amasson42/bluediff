@@ -558,6 +558,13 @@ fn read_section(pkg: &Package, objs: &[Object], index: i32) -> Option<Section> {
         if channels.is_empty() {
             s.extra_props.push(p.clone());
         } else {
+            // The animation of a section is next to the curve of its weight.
+            if let Value::Struct(v) = &p.value {
+                if !is_channel(v) {
+                    let other = |f: &&Property| f.name != "ParameterName" && channels_in_value(pkg, &f.value, &o.class, "", 1).is_empty();
+                    s.extra_props.extend(v.fields.iter().filter(other).map(|f| Property::new(format!("{}.{}", p.name, f.name), f.value.clone())));
+                }
+            }
             s.channels.extend(channels);
         }
     }
@@ -567,14 +574,16 @@ fn read_section(pkg: &Package, objs: &[Object], index: i32) -> Option<Section> {
 fn read_track(pkg: &Package, objs: &[Object], index: i32) -> Option<Track> {
     let o = export_of(objs, index)?;
     let binding = o.prop("PropertyBinding").and_then(|v| v.as_struct());
-    let consumed = ["PropertyBinding", "Sections", "DisplayName"];
+    // "AnimationSections" and "AudioSections" are lists of sections too.
+    let consumed = ["PropertyBinding", "DisplayName"];
+    let is_sections = |p: &&Property| p.name.ends_with("Sections");
     Some(Track {
         index,
         class: o.class.clone(),
         property_path: name_of(binding.and_then(|b| b.get("PropertyPath"))),
         display_name: text_of(o.prop("DisplayName")),
-        sections: objects_of(o.prop("Sections")).into_iter().filter_map(|i| read_section(pkg, objs, i)).collect(),
-        extra_props: o.properties.iter().filter(|p| !consumed.contains(&p.name.as_str())).cloned().collect(),
+        sections: o.properties.iter().filter(is_sections).flat_map(|p| objects_of(Some(&p.value))).filter_map(|i| read_section(pkg, objs, i)).collect(),
+        extra_props: o.properties.iter().filter(|p| !consumed.contains(&p.name.as_str()) && !is_sections(p)).cloned().collect(),
     })
 }
 
@@ -628,7 +637,7 @@ pub fn read_movie_scene(pkg: &Package, objs: &[Object], index: i32, widget_bindi
         playback_range: FrameRange::from_value(o.prop("PlaybackRange")),
         marked_frames,
         bindings,
-        tracks: read_tracks(pkg, objs, unbound),
+        tracks: [unbound, o.prop("CameraCutTrack")].into_iter().flat_map(|t| read_tracks(pkg, objs, t)).collect(),
     })
 }
 

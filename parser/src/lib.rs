@@ -13,6 +13,7 @@ mod names;
 mod niagara;
 mod pcg;
 mod rig;
+mod sequence;
 mod state_tree;
 mod table;
 #[cfg(target_arch = "wasm32")]

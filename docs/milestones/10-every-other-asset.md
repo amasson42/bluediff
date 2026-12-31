@@ -13,7 +13,7 @@
 - [x] Niagara effects: emitters, modules and graphs
 - [x] PCG graphs, with their parameters
 - [x] MetaSounds: graph, with the inputs and variables. A graph that a script made again, with new IDs, is compared by the kind and place of its nodes
-- [ ] Level sequences: tracks, sections and keys
+- [x] Level sequences: objects, tracks, sections, keys, and the graphs of their events
 - [ ] Meshes, skeletons, animation sequences, sounds and any other kind: settings and preview image
 - [ ] Maps: the actors in a `.umap`
 

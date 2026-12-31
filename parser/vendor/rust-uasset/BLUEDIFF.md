@@ -11,6 +11,7 @@ Changes made for Bluediff:
 - `src/object.rs`, `src/versions.rs`, `src/render/`: the rows of curve tables are read.
 - `src/object.rs`: the two ends of a `RigVMLink` are read.
 - `src/structs.rs`: the variables of Niagara are read.
+- `src/movie_scene.rs`: the camera cuts of a level sequence are one of its tracks. Every list of sections of a track is read, such as `AnimationSections`. The settings next to a curve are kept.
 - `src/structs.rs`: `InstancedPropertyBag` is read: the parameters of state trees and PCG graphs.
 
 To update: copy `src/` and `Cargo.toml` from the new version, apply the changes that are still needed, then run all tests.

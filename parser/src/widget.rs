@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rust_uasset::movie_scene::{FrameRate, Key, Track};
+use rust_uasset::movie_scene::{FrameRate, Key, Section, Track};
 use rust_uasset::object::Object;
 use rust_uasset::property::{StructValue, Value, clean_field_name};
 use rust_uasset::render::mvvm;
@@ -149,44 +149,70 @@ fn animations(src: &Source) -> Vec<Vec<String>> {
 /// What a track changes over time: one line for each key.
 fn channels(src: &Source, rate: FrameRate, track: &Track) -> Vec<(String, String)> {
     let title = names::readable(&track.title());
-    let mut out = vec![];
-    for section in &track.sections {
-        for c in section.channels.iter().filter(|c| c.is_animated()) {
-            let value = |v: &Value| match v.as_i64().filter(|_| c.enum_name.as_deref() == Some("ESlateVisibility")).and_then(|i| VISIBILITY.get(i as usize)) {
-                Some(name) => name.to_string(),
-                None => v.as_f64().map(number).unwrap_or_else(|| src.value(v)),
-            };
-            let key = |k: &Key| {
-                let mut curve = k.curve.as_ref().map(|c| format!(", {}", c.interp.trim_start_matches("RCIM_").to_lowercase())).unwrap_or_default();
-                // Only a slope that was set by hand: the engine computes the others.
-                if let Some(c) = k.curve.as_ref().filter(|c| matches!(c.tangent_mode.as_str(), "RCTM_User" | "RCTM_Break")) {
-                    curve += &format!(" (slope {} → {})", c.arrive, c.leave);
-                }
-                format!("{} s: {}{curve}", number(rate.seconds(k.frame)), value(&k.value))
-            };
-            let mut lines: Vec<String> = c.keys.iter().map(key).collect();
-            if let Some(v) = c.default.as_ref().filter(|_| lines.is_empty()) {
-                lines.push(format!("always {}", value(v)));
-            }
-            // A colour has one curve for each part ("RedCurve"). Other curves only have a general name.
-            let part = names::readable(&c.name);
-            let part = match part.strip_suffix("Curve").map(str::trim) {
-                Some(color @ ("Red" | "Green" | "Blue" | "Alpha")) => color,
-                Some(_) => "",
-                None => part.as_str(),
-            };
-            let name = if part.is_empty() || part == title { title.clone() } else { format!("{title}, {part}") };
-            out.push((name, lines.join("\n")));
-        }
-    }
+    let mut out: Vec<_> = track.sections.iter().flat_map(|s| section_channels(src, rate, &title, s)).collect();
     if out.is_empty() {
         out.push((title, "no key".into()));
     }
     out
 }
 
+/// The key of an event: the function that it calls, "Sequence_DirectorBP_C:Explode".
+fn event(src: &Source, v: &Value) -> Option<String> {
+    let function = src.text(v.as_struct()?.get("Ptrs")?.as_struct()?.get("Function"));
+    Some(function.rsplit([':', '.']).next().filter(|f| !f.is_empty()).unwrap_or("no event").into())
+}
+
+/// The numbers of a transform, with the names that the editor has for them.
+const PLACES: &[(&str, &str)] = &[
+    ("Translation", "Location X"),
+    ("Translation[1]", "Location Y"),
+    ("Translation[2]", "Location Z"),
+    ("Rotation", "Roll"),
+    ("Rotation[1]", "Pitch"),
+    ("Rotation[2]", "Yaw"),
+    ("Scale", "Scale X"),
+    ("Scale[1]", "Scale Y"),
+    ("Scale[2]", "Scale Z"),
+];
+
+/// The same for one section. `title` is the name of the track.
+pub fn section_channels(src: &Source, rate: FrameRate, title: &str, section: &Section) -> Vec<(String, String)> {
+    let mut out = vec![];
+    for c in section.channels.iter().filter(|c| c.is_animated()) {
+        let value = |v: &Value| match v.as_i64().filter(|_| c.enum_name.as_deref() == Some("ESlateVisibility")).and_then(|i| VISIBILITY.get(i as usize)) {
+            Some(name) => name.to_string(),
+            None => event(src, v).or(v.as_f64().map(number)).unwrap_or_else(|| src.value(v)),
+        };
+        let key = |k: &Key| {
+            let mut curve = k.curve.as_ref().map(|c| format!(", {}", c.interp.trim_start_matches("RCIM_").to_lowercase())).unwrap_or_default();
+            // Only a slope that was set by hand: the engine computes the others.
+            if let Some(c) = k.curve.as_ref().filter(|c| matches!(c.tangent_mode.as_str(), "RCTM_User" | "RCTM_Break")) {
+                curve += &format!(" (slope {} → {})", c.arrive, c.leave);
+            }
+            format!("{} s: {}{curve}", number(rate.seconds(k.frame)), value(&k.value))
+        };
+        let mut lines: Vec<String> = c.keys.iter().map(key).collect();
+        if let Some(v) = c.default.as_ref().filter(|_| lines.is_empty()) {
+            lines.push(format!("always {}", value(v)));
+        }
+        // A colour has one curve for each part ("RedCurve"). Other curves only have a general name.
+        let part = match PLACES.iter().find(|(name, _)| section.class == "MovieScene3DTransformSection" && *name == c.name) {
+            Some((_, shown)) => shown.to_string(),
+            None => names::readable(&c.name),
+        };
+        let part = match part.strip_suffix("Curve").map(str::trim) {
+            Some(color @ ("Red" | "Green" | "Blue" | "Alpha")) => color,
+            Some(_) => "",
+            None => part.as_str(),
+        };
+        let name = if part.is_empty() || part == title { title.to_string() } else { format!("{title}, {part}") };
+        out.push((name, lines.join("\n")));
+    }
+    out
+}
+
 /// At most four digits after the point: times are stored in ticks, which are never exact.
-fn number(v: f64) -> String {
+pub fn number(v: f64) -> String {
     let text = format!("{v:.4}");
     match text.trim_end_matches('0').trim_end_matches('.') {
         "" | "-0" => "0".into(),
