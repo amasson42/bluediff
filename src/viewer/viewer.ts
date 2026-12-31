@@ -1,12 +1,13 @@
 // The diff viewer. It lives in a shadow root, so the page's styles and its own do not mix.
 
 import { pinName, sameValue, type Change, type GraphDiff, type LinkDiff, type ModelDiff, type NodeDiff, type State, type TableDiff } from '../diff/diff';
+import { countChanges, countItems, countRows, graphName, isChanged } from '../diff/summary';
 import type { TreeDiff, TreeItem } from '../diff/tree';
 import type { Entry, Model } from '../model';
 import { el } from './dom';
 import { cut } from './layout';
 import { drawPictures, type Pictures } from './picture';
-import { closeWidget, colored, createShell, drawRows, drawTree, goToWidget, graphName, heading, KINDS, line, remarks, short, shortPair, sign, table, WORDS, type ViewerOptions } from './shell';
+import { closeWidget, colored, createShell, drawRows, drawTree, goToWidget, heading, KINDS, line, remarks, short, shortPair, sign, table, WORDS, type ViewerOptions } from './shell';
 
 export type { ViewerOptions };
 
@@ -14,9 +15,18 @@ type Target = GraphDiff | TreeDiff | TableDiff | Pictures;
 
 export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTMLElement {
   let current: Target | undefined;
-  const shell = createShell<Target>(options, notes(diff), diff.single ? [] : [['split', 'Side by side'], ['single', 'Single graph']],
+  /** The node, or the item of a tree, that is selected. */
+  let selected: string | undefined;
+  const [old, now] = [diff.before?.image, diff.after?.image];
+  const pictures = (old || now) && { pictures: diff.single ? [{ title: '', image: now ?? old }] : [{ title: 'Before', image: old }, { title: 'After', image: now }] };
+  const all: Target[] = [...diff.graphs, ...(diff.tree ? [diff.tree] : []), ...diff.tables, ...(pictures ? [pictures] : [])];
+  const { target, link } = options;
+  const wanted = target?.view === undefined ? undefined : all.find((t) => keyOf(t) === target.view);
+  const lost = target?.view !== undefined && !wanted ? ['The link is for a part that is not in these versions of the file.'] : [];
+
+  const shell = createShell<Target>(options, [...lost, ...notes(diff)], diff.single ? [] : [['split', 'Side by side'], ['single', 'Single graph']],
     diff.single ? [] : (['added', 'removed', 'changed', 'moved'] as const).map((s) => [sign(s), WORDS[s]]),
-    { mode: showGraph, node: showDetails, open });
+    { mode: showGraph, node: showDetails, open, link: link && all.length ? () => link(keyOf(current ?? all[0]!), selected) : undefined });
   const { host, canvas, main, details, item } = shell;
 
   const graphItem = (g: GraphDiff) => item(g, graphName(g), KINDS[g.kind], g.state, countChanges(g));
@@ -25,17 +35,16 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
     return item(t, t.title, String(t.rows.length), count ? 'changed' : 'same', count);
   });
   if (diff.tree) {
-    const count = diff.tree.items.filter((w) => w.state !== 'same').length;
+    const count = countItems(diff.tree);
     others.unshift(item(diff.tree, diff.tree.title, String(diff.tree.items.length), count ? 'changed' : 'same', count));
   }
-  const [old, now] = [diff.before?.image, diff.after?.image];
-  const pictures = (old || now) && { pictures: diff.single ? [{ title: '', image: now ?? old }] : [{ title: 'Before', image: old }, { title: 'After', image: now }] };
   const sameImage = diff.single || old?.id === now?.id;
   if (pictures) others.unshift(item(pictures, now?.title ?? old!.title, '', sameImage ? 'same' : 'changed', sameImage ? 0 : 1));
   shell.fill(diff.graphs, graphItem, others, !!(diff.after ?? diff.before)!.blueprint);
 
   function open(target: Target) {
     current = target;
+    selected = undefined;
     if ('nodes' in target) {
       shell.show(target, canvas.element, changeList(target), 'graph');
       showGraph();
@@ -54,6 +63,7 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
     if (!current || !('nodes' in current)) return;
     const { before, after } = current;
     details.hidden = true;
+    selected = undefined;
     const firstChange = [...current.nodes].filter((n) => n.state !== 'same')
       .sort((a, b) => Number(a.state === 'moved') - Number(b.state === 'moved') || (a.after ?? a.before)!.x - (b.after ?? b.before)!.x)[0]?.id;
     if (diff.single) canvas.show(current, [{ side: 'after', title: '' }]);
@@ -112,6 +122,7 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
   }
 
   function showWidget(w: TreeItem | undefined) {
+    selected = w?.id;
     details.hidden = !w;
     if (!w) return;
     const now = (w.after ?? w.before)!;
@@ -146,9 +157,10 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
     const graph = current && 'nodes' in current ? current : undefined;
     const node = graph?.nodes.find((n) => n.id === id);
     details.hidden = !node;
+    selected = node?.id;
     if (!graph || !node) return;
     const now = (node.after ?? node.before)!;
-    const parts: HTMLElement[] = [heading(sign(node.state), now.title, () => (canvas.select(undefined), (details.hidden = true)))];
+    const parts: HTMLElement[] = [heading(sign(node.state), now.title, () => (canvas.select(undefined), showDetails(undefined)))];
     parts.push(el('p', { className: 'quiet' }, [now.subtitle, now.class, now.enabledState].filter(Boolean).join(' · ')));
     if (now.comment && now.comment !== now.title) parts.push(el('p', {}, now.comment));
     parts.push(...graphsInside(node).map((g) => el('button', { type: 'button', className: 'open', onclick: () => open(g) }, sign(g.state), `Open ${cut(g.name, 40)}`)));
@@ -172,17 +184,17 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
   // Open where there is something to see.
   const [graph, tree] = [diff.graphs[0], diff.tree];
   const start = [graph?.state !== 'same' && graph, tree?.items.some((w) => w.state !== 'same') && tree, !sameImage && pictures, diff.tables.find(countRows), graph, tree, pictures, diff.tables[0]].find((t) => !!t);
-  if (start) open(start);
+  if (wanted) {
+    open(wanted);
+    if (target?.node !== undefined && 'nodes' in wanted && wanted.nodes.some((n) => n.id === target.node)) goTo(target.node);
+    // The tree has no height before it is in the page.
+    if (target?.node !== undefined && 'items' in wanted) goToWidget(main, target.node), requestAnimationFrame(() => goToWidget(main, target.node!));
+  } else if (start) open(start);
   return host;
 }
 
-export function countChanges(graph: GraphDiff): number {
-  let count = graph.links.filter((l) => l.state !== 'same').length;
-  for (const n of graph.nodes) count += n.state === 'same' ? 0 : n.state === 'changed' ? n.changes.length : 1;
-  return count;
-}
-
-const countRows = (t: TableDiff) => t.rows.filter((r) => r.state !== 'same').length + t.columns.filter((c) => c.state !== 'same').length;
+/** What a link calls it. */
+const keyOf = (target: Target) => ('key' in target ? target.key : 'title' in target ? target.title : 'Picture');
 
 function notes(diff: ModelDiff): string[] {
   const out = remarks(diff.before, diff.after);
@@ -194,8 +206,7 @@ function notes(diff: ModelDiff): string[] {
   }
   const empty = (model: Model | undefined) => !model || !(model.blueprint || model.graphs.length || model.widgets?.length || model.tables?.length);
   if (empty(diff.before) && empty(diff.after)) return [...out, 'This asset is empty.'];
-  const nothing = !diff.single && diff.graphs.every((g) => g.state === 'same') && !diff.tables.some(countRows) && !diff.tree?.items.some((w) => w.state !== 'same');
-  if (nothing) out.push('No difference in what Bluediff shows. The change is in a part that it does not read, such as a thumbnail or what the editor remembers.');
+  if (!diff.single && !isChanged(diff)) out.push('No difference in what Bluediff shows. The change is in a part that it does not read, such as a thumbnail or what the editor remembers.');
   return out;
 }
 

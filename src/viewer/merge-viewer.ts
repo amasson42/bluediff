@@ -4,9 +4,10 @@ import { pinName, sameValue, type LinkDiff, type State } from '../diff/diff';
 import { conflictsOf, type Conflict, type MergeChange, type MergeDiff, type MergeGraph, type MergeNode, type MergeRow, type MergeTable, type MergeTree, type Who } from '../diff/merge';
 import { el } from './dom';
 import { WHO } from './draw';
+import { graphName } from '../diff/summary';
 import { cut } from './layout';
 import { drawPictures, type Pictures } from './picture';
-import { closeWidget, colored, createShell, drawRows, drawTree, goToWidget, graphName, heading, KINDS, line, remarks, shortPair, sign, table, WORDS, type ViewerOptions } from './shell';
+import { closeWidget, colored, createShell, drawRows, drawTree, goToWidget, heading, KINDS, line, remarks, shortPair, sign, table, WORDS, type ViewerOptions } from './shell';
 
 type Target = Conflict['target'] | Pictures;
 const ABSENT = 'This graph does not exist in this version.';

@@ -74,7 +74,9 @@ export class Canvas {
   /** Shows the whole graph if it can be read, or else its first change. */
   private start() {
     this.fit();
-    if (this.fitted && this.firstChange && this.view.zoom < 0.6) this.center(this.firstChange, 0.8);
+    // A node can be chosen before the graph has its place in the page.
+    if (this.fitted && this.selected) this.center(this.selected, 0.8);
+    else if (this.fitted && this.firstChange && this.view.zoom < 0.6) this.center(this.firstChange, 0.8);
   }
 
   /** Shows the whole graph. */

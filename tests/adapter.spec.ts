@@ -1,6 +1,7 @@
 // The page script, with the example adapter on the pretend forge.
 
 import { expect, test, type Page } from '@playwright/test';
+import { linkTo, readLink, type Target } from '../src/forge/link';
 
 test.use({ baseURL: 'http://localhost:4174' });
 const box = (page: Page, path: string) => page.locator(`[data-file="${path}"]`);
@@ -150,4 +151,74 @@ test('follows a page that changes', async ({ page }) => {
     document.body.append(copy);
   });
   await expect(buttons(page)).toHaveCount(5);
+});
+
+/** As when somebody pastes a link in the address of a page that is already open. */
+const follow = (page: Page, target: Target) => page.evaluate((hash) => void (location.hash = hash), linkTo('', target));
+const list = (page: Page) => page.getByRole('dialog', { name: 'Changed assets' });
+const asset = (page: Page, path: string) => list(page).locator('.asset', { hasText: path });
+
+test('lists all assets, and what changed in them', async ({ page }) => {
+  await expect(page.locator('.bluediff-list-button')).toHaveCount(1);
+  await page.getByRole('button', { name: 'All assets' }).click();
+  await expect(list(page).getByRole('status')).toHaveText('5 assets');
+  await expect(list(page).locator('.asset')).toHaveCount(5);
+  await expect(asset(page, 'Content/Changed.uasset')).toContainText('WBP_Notification');
+  await expect(asset(page, 'Content/Changed.uasset')).toContainText('GetTimeScore: added · Variables: MaxTime, Priority level');
+  await expect(asset(page, 'Content/Added.uasset')).toContainText('Blueprint · PaperZDCharacter');
+  await expect(asset(page, 'Content/Broken.uasset')).toContainText('This is not an Unreal Engine asset.');
+
+  const row = asset(page, 'Content/Changed.uasset').getByRole('button').first();
+  await row.click();
+  await expect(asset(page, 'Content/Changed.uasset').locator('.pane')).toHaveCount(2);
+  await row.click();
+  await expect(asset(page, 'Content/Changed.uasset').locator('.pane')).toHaveCount(0);
+
+  await asset(page, 'Content/Gone.uasset').getByRole('button', { name: 'Go to file' }).click();
+  await expect(list(page)).toBeHidden();
+  await expect(box(page, 'Content/Gone.uasset')).toBeInViewport();
+
+  // Not read again the second time.
+  await page.getByRole('button', { name: 'All assets' }).click();
+  await expect(list(page).getByRole('status')).toHaveText('5 assets', { timeout: 200 });
+  await page.keyboard.press('Escape');
+  await expect(list(page)).toBeHidden();
+});
+
+test('a link opens one node of one graph', async ({ page, context, browserName }) => {
+  const changed = box(page, 'Content/Changed.uasset');
+  await graph(page, 'Content/Changed.uasset').click();
+  await changed.locator('.item', { hasText: 'AddTime' }).click();
+  await changed.locator('.change[data-state=added]').first().click();
+  const id = (await changed.locator('.node.selected').first().getAttribute('data-node'))!;
+
+  await changed.locator('.link-button').click();
+  await expect(changed.locator('.link-button')).toHaveText('Link copied');
+  const link = (await changed.locator('.link-button').getAttribute('href'))!;
+  expect(readLink(link)?.node).toBe(id);
+  // The only browser that lets a test read what was copied.
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read']);
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+  }
+
+  await page.goto('about:blank');
+  await page.goto(link);
+  await expect(changed.locator('.item[aria-current=true]')).toContainText('AddTime');
+  await expect(changed.locator('.node.selected').last()).toHaveAttribute('data-node', id);
+  await expect(changed.locator('.node.selected').last()).toBeInViewport();
+  await expect(changed.locator('.details')).toBeVisible();
+
+  // Another link in the same page, to a table, then to a part that is gone.
+  const go = (view: string) => follow(page, { path: 'Content/Changed.uasset', view });
+  await go('Variables');
+  await expect(changed.locator('.item[aria-current=true]')).toContainText('Variables');
+  await expect(changed.locator('.bluediff')).toHaveCount(1);
+  await go('Old graph');
+  await expect(changed.locator('.note')).toHaveText('The link is for a part that is not in these versions of the file.');
+});
+
+test('a link to a file that is not in the page opens the list', async ({ page }) => {
+  await follow(page, { path: 'Content/Other.uasset' });
+  await expect(list(page).getByRole('status')).toHaveText(/The link is for Content\/Other\.uasset, which is not in this list\.$/, { timeout: 15_000 });
 });

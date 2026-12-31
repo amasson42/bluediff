@@ -6,7 +6,7 @@ import { findAdapter } from '../forge/adapters';
 import { useFallback } from '../forge/download';
 import { start, VIEWER_HEIGHT } from '../forge/page';
 import { pageTheme } from '../forge/theme';
-import type { FetchPart, FetchReply, ViewReply } from './messages';
+import type { FetchPart, FetchReply, ViewReply, ViewRequest } from './messages';
 
 /** Asks the background script for the file, with the permissions of the extension. */
 useFallback((address) => {
@@ -25,22 +25,40 @@ useFallback((address) => {
   }).finally(() => port.disconnect());
 });
 
-start(findAdapter(), async (get, place) => {
-  const versions = await get();
+/** Adds the frame to `place`, and gives it the files. */
+async function ask(frame: HTMLIFrameElement, place: HTMLElement, request: Omit<ViewRequest, 'theme'>): Promise<ViewReply> {
   const address = chrome.runtime.getURL('view.html');
-  const frame = document.createElement('iframe');
-  frame.title = 'Blueprint graph';
-  frame.className = 'bluediff-frame';
-  // It needs its real width to place the graph, so it is not shown but takes its place.
-  frame.style.cssText = `display: block; width: 100%; height: ${VIEWER_HEIGHT}; border: 0; visibility: hidden;`;
   const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
   frame.src = address;
   place.append(frame);
   await loaded;
   const { port1, port2 } = new MessageChannel();
   const reply = new Promise<ViewReply>((resolve) => (port1.onmessage = ({ data }) => resolve(data)));
-  frame.contentWindow!.postMessage({ versions, theme: pageTheme() }, new URL(address).origin, [port2]);
-  const { error } = await reply;
-  if (error) throw new Error(error);
-  frame.style.visibility = '';
+  frame.contentWindow!.postMessage({ ...request, theme: pageTheme() }, new URL(address).origin, [port2]);
+  const answer = await reply;
+  if (answer.error) throw new Error(answer.error);
+  return answer;
+}
+
+start(findAdapter(), {
+  async open(get, place, link) {
+    const versions = await get();
+    const frame = document.createElement('iframe');
+    frame.title = 'Blueprint graph';
+    frame.className = 'bluediff-frame';
+    // It needs its real width to place the graph, so it is not shown but takes its place.
+    frame.style.cssText = `display: block; width: 100%; height: ${VIEWER_HEIGHT}; border: 0; visibility: hidden;`;
+    await ask(frame, place, { versions, link });
+    frame.style.visibility = '';
+  },
+  async about(get) {
+    const versions = await get();
+    const frame = document.createElement('iframe');
+    frame.style.display = 'none';
+    try {
+      return (await ask(frame, document.body, { versions, about: true })).about!;
+    } finally {
+      frame.remove();
+    }
+  },
 });

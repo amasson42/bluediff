@@ -1,6 +1,6 @@
 // The smallest useful adapter, for the pretend forge of this folder. Copy it to src/forge/ to start a new one.
 
-import { isAsset, type Adapter, type ChangedFile } from '../../src/forge/adapter';
+import { isAsset, type Adapter, type ChangedFile, type FilePaths } from '../../src/forge/adapter';
 import { download, notFound } from '../../src/forge/download';
 
 export function example(): Adapter | undefined {
@@ -8,7 +8,7 @@ export function example(): Adapter | undefined {
   const { commit, parent, target, conflicts } = document.body.dataset;
   if (!commit) return undefined;
 
-  const versions = async (file: ChangedFile) => {
+  const versions = async (file: FilePaths) => {
     const [before, after] = await Promise.all([
       parent ? download(`raw/${parent}/${file.oldPath}`) : undefined,
       download(`raw/${commit}/${file.newPath}`),

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, extension, openGraphIn, seed, test } from '../browser';
+import { checkLateLink, checkLink, checkList, expect, extension, openGraphIn, seed, test } from '../browser';
 
 const { game, lfs, fork } = seed;
 const notification = 'Content/WBP_Notification.uasset';
@@ -253,6 +253,21 @@ test('a conflict in a pull request from a fork, whose LFS files are in the fork'
   const box = await openGraphIn(file(page, homeScreen), 'Conflict');
   await expect(box.locator('.pane-title')).toHaveText(['◀ trunk', 'Common ancestor', 'Pull request ▶']);
   await expect(box.locator('.lists h2').first()).toHaveText('Conflicts (1)');
+});
+
+test('the list of all assets, and a link to a node', async ({ page }) => {
+  await page.goto(`${game.repo}/commit/${game.commits.mesh}`);
+  await checkList(page);
+  await page.goto(`${game.repo}/pulls/${game.pull}/files`);
+  await checkLink(page, file(page, notification));
+});
+
+test('the list has the files that the page has not loaded, and a link opens them', async ({ page }) => {
+  await page.goto(`${game.repo}/pulls/${game.pull}/files`);
+  // As when a page is too long: this file is not in it.
+  await expect(file(page, notification).locator('.bluediff-button').first()).toBeVisible();
+  await file(page, notification).evaluate((box) => box.remove());
+  await checkLateLink(page, notification);
 });
 
 test('loads the viewer only when it is opened, and works from the keyboard', async ({ page }) => {

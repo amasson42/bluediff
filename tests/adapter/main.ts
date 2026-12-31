@@ -1,5 +1,5 @@
-import { start, VIEWER_HEIGHT } from '../../src/forge/page';
-import { pageTheme } from '../../src/forge/theme';
+import { viewer } from '../../src/forge/direct';
+import { start } from '../../src/forge/page';
 import { example } from './example';
 
 // The files of the pretend forge come from the parser's tests.
@@ -21,10 +21,7 @@ window.fetch = (input, init) => {
   return files[path] ? real(`/parser/tests/assets/${files[path]}.uasset`) : Promise.resolve(new Response('', { status: 404 }));
 };
 
-const run = () => start(example(), async (get, place) => {
-  const { draw } = await import('../../src/forge/open');
-  place.append(await draw(await get(), pageTheme(), VIEWER_HEIGHT));
-});
+const run = () => start(example(), viewer);
 run();
 // As when a forge has the script and the browser has the extension: the second one must do nothing.
 run();

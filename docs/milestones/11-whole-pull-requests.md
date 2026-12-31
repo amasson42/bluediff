@@ -15,10 +15,13 @@
 
 ## A whole pull request
 
-- [ ] A list of all changed assets of the page: real name, kind and what changed, also for level actors, whose files have random names
-- [ ] A link to one graph and one node, to send to somebody
+- [x] A list of all changed assets of the page: real name, kind and what changed, also for level actors, whose files have random names
+- [x] A link to one graph and one node, to send to somebody
 
 ## Limits
 
+- The list of assets downloads both versions of every asset, so it only starts on a click.
+- On Gitea and Forgejo, a compare page, or a part of a pull request, only lists the files that the page has loaded.
+- A file in conflict has links in its "Graph" view, not in its "Conflict" view.
 - Of a convex shape in a physics asset, only the size and the number of points are compared. The page says so.
 - Only what is different from the C++ class or the parent Blueprint is in the file. A setting that goes back to the value of its parent shows as removed.

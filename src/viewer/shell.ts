@@ -13,6 +13,10 @@ export interface ViewerOptions {
   theme?: 'light' | 'dark';
   /** Shown above the graphs. */
   note?: string;
+  /** What to show first: a graph, a table or a tree, and a node in it. */
+  target?: { view?: string; node?: string };
+  /** Makes the address that opens a graph and a node. Without it, there is no button to copy it. */
+  link?: (view: string, node?: string) => string;
 }
 
 const SIGNS: Record<State, string> = { added: '+', removed: '−', changed: '≠', moved: '↔', same: '' };
@@ -24,11 +28,6 @@ export const KINDS: Record<GraphDiff['kind'], string> = {
 /** Rows that did not change are shown in parts: a table can have thousands. */
 const ROWS = 200;
 
-/** A nested graph is named after the node it is in: "Idle", or "Idle to Run" for a transition. */
-export function graphName(g: GraphDiff): string {
-  if (!g.inside || g.inside === g.name) return g.name;
-  return g.kind === 'transition' ? g.inside : `${g.name} (in ${g.inside})`;
-}
 
 export function sign(state: State, who?: Who, word = WORDS[state]): HTMLElement {
   const element = el('span', { className: `sign ${state} ${who ? `by-${who}` : ''}` }, who ? WHO[who] : SIGNS[state]);
@@ -36,7 +35,40 @@ export function sign(state: State, who?: Who, word = WORDS[state]): HTMLElement 
   return element;
 }
 
-export function createShell<T extends object>(options: ViewerOptions, notes: string[], modeNames: [string, string][], legend: [HTMLElement, string][], on: { mode(): void; node(id: string | undefined): void; open(target: T): void }) {
+/** Works in a page without HTTPS and in the extension's frame, where the newer way to copy does not. Must run in a click. */
+function copy(text: string): boolean {
+  let done = false;
+  const fill = (e: ClipboardEvent) => {
+    e.clipboardData?.setData('text/plain', text);
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    done = true;
+  };
+  addEventListener('copy', fill, { capture: true });
+  document.execCommand('copy');
+  removeEventListener('copy', fill, { capture: true });
+  return done;
+}
+
+/** A real link, so that the browser's own menu can copy it too. `address` is asked when it is needed. */
+function linkButton(address: () => string): HTMLElement {
+  const text = 'Copy link';
+  const link = el('a', { className: 'link-button', target: '_top', title: 'Copy the address of this graph, and of the node that is selected' }, text);
+  const update = () => (link.href = address());
+  update();
+  for (const event of ['pointerenter', 'pointerdown', 'focus']) link.addEventListener(event, update);
+  link.addEventListener('click', (e) => {
+    update();
+    // When the browser refuses, the link opens: its address is then the one of the page.
+    if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || !copy(link.href)) return;
+    e.preventDefault();
+    link.textContent = 'Link copied';
+    setTimeout(() => (link.textContent = text), 2000);
+  });
+  return link;
+}
+
+export function createShell<T extends object>(options: ViewerOptions, notes: string[], modeNames: [string, string][], legend: [HTMLElement, string][], on: { mode(): void; node(id: string | undefined): void; open(target: T): void; link?: () => string }) {
   const host = el('div', { className: 'bluediff' });
   if (options.theme) host.style.colorScheme = options.theme;
   const root = host.attachShadow({ mode: 'open' });
@@ -67,7 +99,7 @@ export function createShell<T extends object>(options: ViewerOptions, notes: str
     zoomButton('Fit', 'Show the whole graph', () => canvas.fit()));
   const legendLine = el('p', { className: 'legend' }, ...legend.map(([mark, text]) => el('span', {}, mark, text)));
   root.append(...[options.note, ...notes].filter((text) => !!text).map((text) => el('p', { className: 'note' }, text!)),
-    el('div', { className: 'toolbar' }, modes, zoom, legendLine), el('div', { className: 'columns' }, el('div', { className: 'side' }, lists, changes), main));
+    el('div', { className: 'toolbar' }, modes, zoom, ...(on.link ? [linkButton(on.link)] : []), legendLine), el('div', { className: 'columns' }, el('div', { className: 'side' }, lists, changes), main));
 
   const shell = { host, canvas, main, details, lists, mode: modeNames[0]?.[0], item, fill, show };
   const setMode = (value: string | undefined) => {

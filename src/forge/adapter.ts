@@ -4,23 +4,28 @@ export interface Adapter {
   buttonClass: string;
   /** The changed files in the page. Called again when the page adds some. */
   files(): ChangedFile[];
-  /** Downloads both versions. One is missing for an added or deleted file. */
-  versions(file: ChangedFile): Promise<Versions>;
+  /** Downloads both versions. One is missing for an added or deleted file. `box` is missing for a file that the page has not loaded. */
+  versions(file: FilePaths & Partial<ChangedFile>): Promise<Versions>;
+  /** All changed files, also those that the page only loads later. `undefined` or nothing here: the page always has them all. Asked when somebody opens the list. */
+  all?(): Promise<FilePaths[] | undefined>;
   /** The paths, in the target branch or in the pull request, that the forge says are in conflict. Asked once for each page with a changed file. */
   conflicts?(): Promise<Set<string>>;
   /** Downloads the three versions of a file in conflict. */
   conflict?(file: ChangedFile): Promise<Conflict>;
 }
 
-export interface ChangedFile {
+export interface FilePaths {
+  oldPath: string;
+  newPath: string;
+}
+
+export interface ChangedFile extends FilePaths {
   /** Element of the whole file, used as its identity. */
   box: HTMLElement;
   /** Where the button goes. */
   actions: HTMLElement;
   /** Where the viewer goes, in place of what is there. */
   body: HTMLElement;
-  oldPath: string;
-  newPath: string;
 }
 
 /** Whether Bluediff can show this file: a map is an asset too. */

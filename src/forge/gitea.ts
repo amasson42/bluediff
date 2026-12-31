@@ -1,6 +1,6 @@
 // Gitea from 1.19, and Forgejo. Only uses what their web pages use, because the API does not accept the browser's login.
 
-import { DownloadError, isAsset, type Adapter, type ChangedFile, type Conflict, type Versions } from './adapter';
+import { DownloadError, isAsset, type Adapter, type ChangedFile, type Conflict, type FilePaths, type Versions } from './adapter';
 import { decodePath, download, encodePath, notFound, remember } from './download';
 import { parseDiff, type DiffEntry } from './diff-file';
 import { blobId } from './sha1';
@@ -54,7 +54,14 @@ export function gitea(): Adapter | undefined {
     return out;
   };
 
-  const versions = async (file: ChangedFile): Promise<Versions> => {
+  /** From the diff that the forge gives as text, for the pages that have one. A page only shows the first 100 files or so. */
+  const all = async (): Promise<FilePaths[] | undefined> => {
+    if (page.kind === 'pull' && !page.until) return once('light', () => readDiff(`${repo}/pulls/${page.number}.diff`));
+    if (page.kind === 'commits' && !page.before) return readDiff(`${repo}/commit/${page.after}.diff`);
+    return undefined;
+  };
+
+  const versions = async (file: FilePaths & Partial<ChangedFile>): Promise<Versions> => {
     if (page.kind === 'commits') {
       const before = page.before ?? (await once('parent', () => findParent(repo, page.after)));
       const [old, now] = await Promise.all([
@@ -123,7 +130,7 @@ export function gitea(): Adapter | undefined {
     return { before, after };
   };
 
-  if (page.kind !== 'pull' || page.until) return { buttonClass: 'ui basic tiny button', files, versions };
+  if (page.kind !== 'pull' || page.until) return { buttonClass: 'ui basic tiny button', files, all, versions };
 
   /** The first tab of the pull request lists the files in conflict, in all versions. The list of commits under it can be long, but it is one page. */
   const conflicts = async () => {
@@ -140,7 +147,7 @@ export function gitea(): Adapter | undefined {
     return { ...both, target: { name: branch.textContent.trim(), file: target }, request: 'Pull request' };
   };
 
-  return { buttonClass: 'ui basic tiny button', files, versions, conflicts, conflict };
+  return { buttonClass: 'ui basic tiny button', files, all, versions, conflicts, conflict };
 }
 
 const findEntry = (entries: DiffEntry[], { oldPath, newPath }: { oldPath: string; newPath: string }) => entries.find((e) => e.newPath === newPath && e.oldPath === oldPath);
@@ -225,8 +232,9 @@ function comparedCommits(repo: string): { before: string; after: string; head: s
   return { before: range[1]!, after: range[2]!, head: [...heads][0] ?? repo };
 }
 
-function headCommit(box: HTMLElement, repo: string): string | undefined {
+function headCommit(box: HTMLElement | undefined, repo: string): string | undefined {
   for (const element of [box, document]) {
+    if (!element) continue;
     const shown = element.querySelector<HTMLElement>('[data-headcommit]')?.dataset.headcommit;
     if (shown) return shown;
     for (const link of element.querySelectorAll<HTMLAnchorElement>('.diff-file-header-actions a[href*="/src/commit/"]')) {

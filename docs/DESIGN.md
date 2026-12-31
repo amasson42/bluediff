@@ -49,6 +49,8 @@ flowchart LR
 3. The parser turns each version into a list of graphs, nodes, pins and links.
 4. The diff compares the two, and the viewer draws them in the page.
 
+The first asset of a page also has an "All assets" button. It opens a list with the name, the kind and the changes of each asset, and the graph of any of them. The list downloads and reads both versions of every asset, four at a time, so it only starts on a click.
+
 The forge decides what the user can read, as for any other download. No file leaves the browser.
 
 ## Parts
@@ -168,6 +170,7 @@ The value of a structure is one setting on a node, and one cell in a data table.
 - Unknown node types still appear, with their pins and a title made from their class name.
 - Follows the forge's light or dark theme.
 - A graph of 1,000 nodes stays usable.
+- "Copy link" gives the address of the page with the file, the graph and the selected node after the `#`. That part never goes to the forge, and it uses the name of the graph and the ID of the node, so the link still works after new commits. When the page has not loaded that file, it opens in the list. The standalone page and the view of a conflict have no links.
 
 **A conflict.** Three graphs with linked zoom and pan: the target branch, the common ancestor and the pull request. Or a single graph with the changes of both sides. Here a colour and a sign say who made the change: `◀` the target branch, `▶` the pull request, `=` both without a conflict, `!` a conflict. The list starts with the conflicts, and the details of a node have the value of each version. When one side deleted the file, the view shows what the other side changed.
 
@@ -175,7 +178,7 @@ The value of a structure is one setting on a node, and one cell in a data table.
 
 ## Forge integration
 
-Everything that depends on a forge is in an adapter with four jobs: find the changed files in the page, find the two versions, download them, and choose where the viewer goes. It can also say which files are in conflict. The [adapter guide](ADAPTERS.md) explains how to write one.
+Everything that depends on a forge is in an adapter with four jobs: find the changed files in the page, find the two versions, download them, and choose where the viewer goes. It can also say which files are in conflict, and give all changed files when the page only loads a part of them. The [adapter guide](ADAPTERS.md) explains how to write one.
 
 **Conflicts.** The list of changed files of a pull request also holds the files in conflict, so their "Conflict" button is there, next to "Graph". The forge already knows which files collide, so the script asks it instead of comparing files itself. The third version is the newest one of the target branch.
 

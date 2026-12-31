@@ -4,7 +4,7 @@
 // the paths come from the lists that the page itself uses, and the commits from the API.
 // A compare page only has names of branches. The API gives their commits.
 
-import { DownloadError, isAsset, type Adapter, type ChangedFile, type Conflict, type Versions } from './adapter';
+import { DownloadError, isAsset, type Adapter, type ChangedFile, type Conflict, type FilePaths, type Versions } from './adapter';
 import { decodePath, download, encodePath, notFound, remember } from './download';
 import { sha1 } from './sha1';
 
@@ -126,27 +126,26 @@ export function gitlab(): Adapter | undefined {
     return undefined;
   };
 
-  /** The old design only shows the new path. The box has its fingerprint for ID. */
-  const paths = async (file: ChangedFile): Promise<Paths> => {
+  /** The changed files, from the lists that the page itself uses. */
+  const listed = async (): Promise<Paths[]> => {
     const page = here();
-    const find = (list: Paths[]) => list.find((f) => sha1(new TextEncoder().encode(f.new_path)) === file.box.id) ?? list.find((f) => f.new_path === file.newPath);
     if (page?.compare) {
       const { base, head, from } = await comparison(page.compare);
-      const { diffs } = await json<{ diffs: Paths[] }>(`${api}/repository/compare?from=${base}&to=${head}&straight=true${from ? `&from_project_id=${page.compare.fromProject}` : ''}`);
-      const found = find(diffs);
-      if (found) return found;
-    } else if (page?.list) {
-      const found = find((await json<Files>(page.list)).diff_files);
-      if (found) return found;
-    } else if (page?.commit) {
-      for (let i = 1; ; i++) {
-        const list = await json<Paths[]>(`${api}/repository/commits/${page.commit}/diff?per_page=100&page=${i}`);
-        const found = find(list);
-        if (found) return found;
-        if (list.length < 100) break;
-      }
+      return (await json<{ diffs: Paths[] }>(`${api}/repository/compare?from=${base}&to=${head}&straight=true${from ? `&from_project_id=${page.compare.fromProject}` : ''}`)).diffs;
     }
-    throw notFound();
+    if (page?.list) return (await json<Files>(page.list)).diff_files;
+    const out: Paths[] = [];
+    for (let i = 1; page?.commit && out.length === (i - 1) * 100; i++) out.push(...(await json<Paths[]>(`${api}/repository/commits/${page.commit}/diff?per_page=100&page=${i}`)));
+    return out;
+  };
+  const all = async () => (await listed()).map((f) => ({ oldPath: f.old_path, newPath: f.new_path }));
+
+  /** The old design only shows the new path. The box has its fingerprint for ID. */
+  const paths = async (file: Partial<ChangedFile> & FilePaths): Promise<Paths> => {
+    const list = await listed();
+    const found = (file.box && list.find((f) => sha1(new TextEncoder().encode(f.new_path)) === file.box!.id)) ?? list.find((f) => f.new_path === file.newPath);
+    if (!found) throw notFound();
+    return found;
   };
 
   const at = async (commit: string, path: string, { pages, api: project }: Project = { pages: here()!.project, api }): Promise<Blob | undefined> => {
@@ -159,14 +158,14 @@ export function gitlab(): Adapter | undefined {
     return undefined;
   };
 
-  const versions = async (file: ChangedFile): Promise<Versions> => {
-    const data = fileData(file.box);
+  const versions = async (file: Partial<ChangedFile> & FilePaths): Promise<Versions> => {
+    const data = file.box && fileData(file.box);
     const compare = here()?.compare;
     if (compare) {
       const { base, head, from } = await comparison(compare);
       // The box names the commit it shows: the new one, or the old one for a deleted file.
-      const shown = /\/-\/blob\/([0-9a-f]{40,64})\//.exec(data?.diff_lines_path ?? file.box.dataset.blobDiffPath ?? '')?.[1];
-      if (shown !== head && shown !== base) throw new DownloadError('not_found', 'These branches have changed since the page was opened. Reload the page.');
+      const shown = /\/-\/blob\/([0-9a-f]{40,64})\//.exec(data?.diff_lines_path ?? file.box?.dataset.blobDiffPath ?? '')?.[1];
+      if (file.box && shown !== head && shown !== base) throw new DownloadError('not_found', 'These branches have changed since the page was opened. Reload the page.');
       const { old_path, new_path } = data ?? (await paths(file));
       const [before, after] = await Promise.all([at(base, old_path, from), at(head, new_path)]);
       if (!before && !after) throw notFound();
@@ -242,7 +241,7 @@ export function gitlab(): Adapter | undefined {
     return !(await Promise.all(starts.map((start) => holds(start, starts, api)))).some(Boolean);
   };
 
-  return { buttonClass: 'gl-button btn btn-default btn-sm', files, versions, conflicts, conflict };
+  return { buttonClass: 'gl-button btn btn-default btn-sm', files, all, versions, conflicts, conflict };
 }
 
 function fileData(box: HTMLElement): FileData | undefined {

@@ -1,8 +1,9 @@
 // The same cases as gitea.spec.ts, on GitLab. Both of its page designs must pass.
 
 import type { Page } from '@playwright/test';
+import { linkTo } from '../../../src/forge/link';
 import { sha1 } from '../../../src/forge/sha1';
-import { expect, extension, openGraphIn, seed, test } from '../browser';
+import { checkLink, checkList, expect, extension, openGraphIn, seed, test } from '../browser';
 
 const { game, lfs, fork } = seed;
 const notification = 'Content/WBP_Notification.uasset';
@@ -240,6 +241,21 @@ test('S3 refuses the browser', async ({ page }) => {
   await openGraph(page, notification);
   await expect(file(page, notification).getByRole('status').filter({ hasText: 'proxy_download' })).toBeVisible();
   await expect(notShown(page, notification)).toBeVisible();
+});
+
+test('the list of all assets, and a link to a node', async ({ page }) => {
+  await page.goto(commit(game.repo, game.commits.mesh));
+  await checkList(page);
+  await page.goto(request(game.repo, game.pull));
+  await checkLink(page, file(page, notification));
+});
+
+test('a link to a file far down the page', async ({ page }) => {
+  await page.goto(linkTo(request(game.repo, game.largePull), { path: notification }));
+  // In its place when the page has it, or in the list: the old design only draws the files that are in view.
+  const panes = extension ? page.frameLocator('.bluediff-frame').first().locator('.pane') : page.locator('.bluediff .pane');
+  await expect(panes.first()).toBeInViewport({ timeout: 40_000 });
+  await expect(page.locator('.bluediff-frame, .bluediff')).toHaveCount(1);
 });
 
 test('the graph pushes the next files down', async ({ page }) => {

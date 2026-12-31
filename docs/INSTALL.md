@@ -1,6 +1,6 @@
 # Install Bluediff in Gitea, Forgejo or GitLab
 
-Bluediff adds a **Graph** button to each `.uasset` and `.umap` file in commit, pull request and compare pages, and a **Conflict** button to those that a pull request cannot merge. It is a folder of static files that your forge serves itself: no server, database or account to add.
+Bluediff adds a **Graph** button to each `.uasset` and `.umap` file in commit, pull request and compare pages, and a **Conflict** button to those that a pull request cannot merge. **All assets**, on the first of them, lists what changed in each. It is a folder of static files that your forge serves itself: no server, database or account to add.
 
 You need access to the forge's files, and one of these:
 
