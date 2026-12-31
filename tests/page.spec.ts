@@ -520,6 +520,13 @@ test('PCG graphs: a setting of a node and a parameter', async ({ page }) => {
   await expect(page.locator('.details')).toContainText('Operation::Divide');
 });
 
+test('MetaSounds: only the new values, in a graph that a script made again', async ({ page }) => {
+  await open(page, '5.5_MS_WindLeavesSwirl_v1.uasset', '5.5_MS_WindLeavesSwirl.uasset');
+  await expect(page.locator('.node.changed').first()).toBeVisible();
+  await expect(page.locator('.node.added, .node.removed')).toHaveCount(0);
+  await expect(page.getByText('Default of Resonance: 0.3 → 0.15')).toBeVisible();
+});
+
 test('lists in a cell, and an asset that is empty', async ({ page }) => {
   const asset = (value: string) => ({ ...load('5.4_DA_Sword'), tables: [{ title: 'Settings', columns: ['Name', 'Value'], rows: [{ id: 'Tags', cells: ['Tags', value] }] }] });
   await fakeModels(page, asset('Red\nGreen'), asset('Red\nBlue\nGreen'));

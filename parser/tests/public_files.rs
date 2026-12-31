@@ -559,6 +559,23 @@ fn pcg_graphs() {
     assert!(spawner.pins.iter().filter(|p| p.links.is_empty() && !p.output && p.name != "In").all(|p| p.advanced));
 }
 
+#[test]
+fn metasounds() {
+    // Since 5.5 the graph has a node for each place where an input is used. The input is the same one.
+    let (old, new) = (load("5.0_MS_Explosion.uasset"), load("5.7_MS_Explosion.uasset"));
+    let nodes = |m: &Model| m.graphs[0].nodes.iter().map(|n| (n.id.clone(), n.title.clone(), n.subtitle.clone())).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!((nodes(&old).len(), nodes(&old)), (5, nodes(&new)));
+    for m in [&old, &new] {
+        let player = m.graphs[0].nodes.iter().find(|n| n.title == "Wave Player").unwrap();
+        let play = player.pins.iter().find(|p| p.name == "Play").unwrap();
+        let from = m.graphs[0].nodes.iter().find(|n| n.name == play.links[0].node).unwrap();
+        assert_eq!((from.title.as_str(), from.pins[0].id.as_str()), ("UE.Source.OnPlay", play.links[0].pin.as_str()));
+        assert_eq!(player.pins.iter().find(|p| p.name == "Wave Asset").unwrap().default, "/Game/Bomber/Sounds/SFX/SW_Explosion.SW_Explosion");
+    }
+    let m = load("5.5_MS_WindLeavesSwirl.uasset");
+    assert!(table(&m, "Inputs").contains(&vec!["WindDrive", "Float", "0.3"]));
+}
+
 /// Settings that the parser could not read would show as "<undecoded …>".
 #[test]
 fn every_value_is_read() {

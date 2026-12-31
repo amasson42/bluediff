@@ -10,7 +10,7 @@ These files come from public projects and keep their own licenses. The number in
 | `5.0_BP_Arduino_Comm`, `5.1_BP_SerialCom` (`BP_SerialCom_v4_UE510` in the project) | [videofeedback/Unreal_Engine_SerialCOM_Plugin](https://github.com/videofeedback/Unreal_Engine_SerialCOM_Plugin) | MIT, Copyright (c) 2015 v1 FusionLabz/Gryzly32 (UE4Duino), 2017-2020 v2 Rodrigo Villani Pereira (UE4Duino), 2021-2022 v3 Ramiro Montes De Oca (SerialCOM) fork of (UE4Duino 2.2.5), 2022 v4 Ramiro Montes De Oca (SerialCOM) |
 | `5.0_wbp_FeatureID` | [Esri/arcgis-maps-sdk-unreal-engine-samples](https://github.com/Esri/arcgis-maps-sdk-unreal-engine-samples) | Apache-2.0 |
 | `5.0_JapaneseMapleLeafCurveBase` | [EmbarrassingMoment/ProceduralDrawingMaterialSamples](https://github.com/EmbarrassingMoment/ProceduralDrawingMaterialSamples) | MIT, Copyright (c) 2022 EmbarrassingMoment(くろれきし) |
-| `5.1_ABP_Bomber`, `5.2_ABP_Bomber`, `5.5_DA_UI`, `5.6_DA_UI`, `5.5_WBP_HUD`, `5.7_DT_GameDifficulty`, `5.7_MI_Bomb_Blue`, `5.7_ST_GameState`, and the `_v1` of the last four | [JanSeliv/Bomber](https://github.com/JanSeliv/Bomber) | MIT, Copyright (c) Yevhenii Selivanov |
+| `5.0_MS_Explosion`, `5.7_MS_Explosion`, `5.1_ABP_Bomber`, `5.2_ABP_Bomber`, `5.5_DA_UI`, `5.6_DA_UI`, `5.5_WBP_HUD`, `5.7_DT_GameDifficulty`, `5.7_MI_Bomb_Blue`, `5.7_ST_GameState`, and the `_v1` of the last four | [JanSeliv/Bomber](https://github.com/JanSeliv/Bomber) | MIT, Copyright (c) Yevhenii Selivanov |
 | `5.2_BT_Enemy` | [BenPyton/DungeonExample](https://github.com/BenPyton/DungeonExample) | CC0-1.0 |
 | `5.2_BP_Enemy`, `5.2_M_Background`, `5.2_MI_Background`, `5.2_NS_BreakBlock` | [YspCoder/PixelAdventure2D-UE5](https://github.com/YspCoder/PixelAdventure2D-UE5) | CC0-1.0 |
 | `5.3_ABP_Boss` | [M-U-T-E/basic-action-combat-proto](https://github.com/M-U-T-E/basic-action-combat-proto) | MIT, Copyright (c) 2026 mute. |
@@ -20,7 +20,7 @@ These files come from public projects and keep their own licenses. The number in
 | `5.3_W_MainHud` | [baghelsachin47/EndlessRunner](https://github.com/baghelsachin47/EndlessRunner) | Apache-2.0 |
 | `5.4_AC_Combat`, `5.4_AM_BasicAttackB`, `5.4_CT_Damage`, `5.4_DA_Sword`, `5.4_DT_Weather`, `5.4_E_DamageType`, `5.4_MF_Weather`, `5.4_S_InventoryItem`, `5.4_T_Skill`, `5.4_T_UVChecker`, and the `_v1` of `5.4_AM_BasicAttackB`, `5.4_DT_Weather`, `5.4_E_DamageType`, `5.4_S_InventoryItem` and `5.4_T_UVChecker` | [polygonvariable/open-rpg-template](https://github.com/polygonvariable/open-rpg-template) | MIT, Copyright (c) 2024 Ayush Paul Tirkey |
 | `5.5_ST_GDM_Japanese`, `5.5_ST_GDM_Japanese_v1` | [000-aki-000/GameDebugMenu](https://github.com/000-aki-000/GameDebugMenu) | MIT, Copyright (c) 2020-2022 000-aki-000 |
-| `5.5_M_WindLeafSprite`, `5.5_M_WindLeafSprite_v1` | [momnus/WindField](https://github.com/momnus/WindField) | MIT, Copyright (c) 2026 Pavel Rybakov |
+| `5.5_M_WindLeafSprite`, `5.5_M_WindLeafSprite_v1`, `5.5_MS_WindLeavesSwirl`, `5.5_MS_WindLeavesSwirl_v1` | [momnus/WindField](https://github.com/momnus/WindField) | MIT, Copyright (c) 2026 Pavel Rybakov |
 | `5.6_DT_Maps` | [Genialmanos/NativeDeepRL](https://github.com/Genialmanos/NativeDeepRL) | MIT, Copyright (c) 2026 Génialmanos |
 | `5.6_BP_VRPawn`, `5.6_WBP_Notification`, `5.6_WBP_Notification_v1` | [IGL5/UAVisualizer_VR](https://github.com/IGL5/UAVisualizer_VR) | Apache-2.0 |
 | `5.6_MPC_Grass`, `5.6_PCG_Grass_GPU` | [tempo-sim/Tempo](https://github.com/tempo-sim/Tempo) | Apache-2.0 |

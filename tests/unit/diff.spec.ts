@@ -86,6 +86,28 @@ test('pins with new IDs, and comments made again, are not changes', () => {
   expect(d.graphs.flatMap((g) => g.links).filter((l) => l.state !== 'same')).toEqual([]);
 });
 
+test('a graph that a script made again: a node is the closest one of its kind', () => {
+  const before = load('5.0_MS_Explosion');
+  const after = structuredClone(before);
+  const graph = after.graphs[0]!;
+  const id = new Map(graph.nodes.map((n) => [n.name, `new ${n.name}`]));
+  for (const n of graph.nodes) {
+    n.id = n.name = id.get(n.name)!;
+    for (const p of n.pins) for (const l of p.links ?? []) l.node = id.get(l.node)!;
+  }
+  const same = diffModels(before, after).graphs[0]!;
+  expect(same.state).toBe('same');
+  expect(same.links.length).toBeGreaterThan(3);
+
+  // One is gone, and another one takes its old name.
+  const player = graph.nodes.find((n) => n.title === 'Wave Player')!;
+  const old = before.graphs[0]!.nodes.find((n) => n.title === 'Wave Player')!;
+  graph.nodes.splice(graph.nodes.indexOf(player), 1);
+  const states = diffModels(before, after).graphs[0]!;
+  expect(states.nodes.filter((n) => n.state === 'removed').map((n) => n.before!.title)).toEqual([old.title]);
+  expect(states.links.every((l) => l.state === 'removed')).toBe(true);
+});
+
 test('finds added and removed graphs, and puts changed ones first', () => {
   const after = load('5.2_BP_Enemy');
   const removed = after.graphs.pop()!;

@@ -115,7 +115,8 @@ const IGNORED = new Set([
 /** `numbered`: the lists in the settings already have the same numbers in both versions. */
 export function diffModels(before: Model | undefined, after: Model | undefined, numbered = false): ModelDiff {
   const single = !before || !after;
-  const old = single ? undefined : before;
+  // Not in a merge: its versions are compared with each other too.
+  const old = single ? undefined : numbered ? before : sameNodes(before, after);
   const now = after ?? before;
   if (!now) throw new Error('There is nothing to compare.');
 
@@ -124,7 +125,34 @@ export function diffModels(before: Model | undefined, after: Model | undefined, 
   const rank = (g: GraphDiff) => ['changed', 'added', 'removed', 'moved', 'same'].indexOf(g.state);
   // `sort` keeps the order of equal items.
   graphs.sort((x, y) => rank(x) - rank(y));
-  return { single, before, after, graphs, tree: diffWidgets(old?.widgets, now.widgets, single, now.treeTitle ?? old?.treeTitle), tables: tables(old, now, single, numbered) };
+  return { single, before: old ?? before, after, graphs, tree: diffWidgets(old?.widgets, now.widgets, single, now.treeTitle ?? old?.treeTitle), tables: tables(old, now, single, numbered) };
+}
+
+/**
+ * A script can make a whole graph again, with new IDs for all its nodes. Then a node is the closest one of the same
+ * kind and title. The old nodes get the IDs of the new ones.
+ */
+function sameNodes(before: Model, after: Model): Model {
+  const others = graphKeys(after);
+  const keys = new Map([...graphKeys(before)].map(([key, g]) => [g, key]));
+  const graphs = before.graphs.map((graph) => {
+    const now = others.get(keys.get(graph)!)?.nodes ?? [];
+    const ids = new Set(graph.nodes.map((n) => n.id));
+    if (!now.length || now.some((n) => ids.has(n.id))) return graph;
+    const kind = (n: Node) => [n.class, n.title, n.subtitle].join('\n');
+    const left = new Map<string, Node[]>();
+    for (const n of now) left.set(kind(n), [...(left.get(kind(n)) ?? []), n]);
+    const pairs = graph.nodes.flatMap((b) => (left.get(kind(b)) ?? []).map((a) => ({ a, b, far: Math.abs(a.x - b.x) + Math.abs(a.y - b.y) })));
+    const found = new Map<Node, Node>();
+    const used = new Set<Node>();
+    for (const { a, b } of pairs.sort((x, y) => x.far - y.far)) if (!found.has(b) && !used.has(a)) found.set(b, a), used.add(a);
+    const taken = new Set([...found.values()].map((a) => a.name));
+    // Links go to names: one that is gone must not have the new name of another.
+    const names = new Map(graph.nodes.map((b) => [b.name, found.get(b)?.name ?? (taken.has(b.name) ? `${b.name} before` : b.name)]));
+    const link = (l: { node: string; pin: string }) => ({ ...l, node: names.get(l.node) ?? l.node });
+    return { ...graph, nodes: graph.nodes.map((n) => ({ ...n, id: found.get(n)?.id ?? n.id, name: names.get(n.name) ?? n.name, pins: n.pins.map((p) => ({ ...p, links: p.links?.map(link) })) })) };
+  });
+  return { ...before, graphs };
 }
 
 /** Tells each node which graphs are inside it. */

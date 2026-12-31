@@ -7,6 +7,7 @@ mod data;
 mod editor_graph;
 mod image;
 mod material;
+mod metasound;
 pub mod model;
 mod names;
 mod niagara;

@@ -12,7 +12,7 @@
 - [x] Control rigs: graphs and functions, with the value of each pin
 - [x] Niagara effects: emitters, modules and graphs
 - [x] PCG graphs, with their parameters
-- [ ] MetaSounds: graph
+- [x] MetaSounds: graph, with the inputs and variables. A graph that a script made again, with new IDs, is compared by the kind and place of its nodes
 - [ ] Level sequences: tracks, sections and keys
 - [ ] Meshes, skeletons, animation sequences, sounds and any other kind: settings and preview image
 - [ ] Maps: the actors in a `.umap`
