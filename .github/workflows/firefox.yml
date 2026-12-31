@@ -1,0 +1,71 @@
+# Sends the extension of a published version to addons.mozilla.org.
+#
+# "Test and publish" starts it after each release. To start it by hand: Actions > this workflow > Run workflow.
+# The run cancels itself when these secrets of the repository are not set: AMO_API_KEY and AMO_API_SECRET.
+# How to get them: docs/STORES.md
+name: Publish to Firefox
+run-name: Publish ${{ inputs.version }} to Firefox
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A published version, such as v1.2.3
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency: publish-firefox
+
+jobs:
+  secrets:
+    name: are the secrets set
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      READY: ${{ secrets.AMO_API_KEY != '' && secrets.AMO_API_SECRET != '' }}
+    steps:
+      # It takes a moment before the run stops. If it does not, this step fails, so that nothing is published.
+      - if: env.READY != 'true'
+        run: |
+          echo "::notice::Cancelled: this repository does not have the secrets AMO_API_KEY and AMO_API_SECRET. See docs/STORES.md."
+          gh run cancel "$GITHUB_RUN_ID"
+          sleep 120
+          exit 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  publish:
+    needs: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: extension/store/get.sh "$VERSION" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # Mozilla asks for the source code, because the extension is bundled.
+      - run: |
+          gh api "repos/$GITHUB_REPOSITORY/zipball/refs/tags/$VERSION" > release/source.zip
+          docker run --rm -v "$PWD:/workspace:ro" -w /workspace node:24 node extension/store/firefox.mjs "$VERSION" release/extension > release/firefox.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # The tool writes in the folder of the extension. It does not wait for the review of Mozilla, which can take days.
+      - run: >
+          docker run --rm -e WEB_EXT_API_KEY -e WEB_EXT_API_SECRET -v "$PWD/release:/release" -w /tmp node:24
+          npx --yes web-ext@10.10.0 sign --no-input --no-config-discovery --channel listed --approval-timeout 0
+          --source-dir /release/extension --artifacts-dir /tmp/artifacts
+          --amo-metadata /release/firefox.json --upload-source-code /release/source.zip
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}

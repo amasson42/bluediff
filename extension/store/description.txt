@@ -1,0 +1,24 @@
+Unreal Engine saves Blueprints as binary files, so a commit or a pull request only says "Binary file not shown". Bluediff shows what changed, in the page itself, as graphs that look like those of the editor.
+
+It adds a "Graph" button to each .uasset and .umap file in the commit, pull request, merge request and compare pages of Gitea, Forgejo and GitLab.
+
+What it shows
+• Blueprint graphs, before and after, side by side or in one graph: nodes, pins, links and values that were added, removed, changed or moved.
+• Variables, components, class defaults and timelines.
+• UI widgets, animation Blueprints, materials, data tables, data assets, structures, enumerations, curves, textures, Niagara, PCG, MetaSounds, level sequences, maps and more. For any other asset, its settings and its preview.
+• For a file in a merge conflict, what each side changed and where they collide.
+• A list of all changed assets of the page, with the changes of each.
+• A link to one graph or one node, to send to somebody.
+
+How to start
+1. Open a page of your forge.
+2. Click the Bluediff icon, then "Turn on for" your site. The extension runs on no site until you choose one.
+3. Open a commit or a pull request that changes an asset, and click "Graph".
+
+Privacy
+Files are downloaded with your own login on that site, and read in your browser. Nothing is sent anywhere else, and nothing on the forge is changed.
+
+Assets saved by Unreal Engine 5.0 and later are supported. Files over 64 MB are not read. Bluediff only shows changes: it does not edit or merge assets.
+
+Bluediff is free and open source: https://github.com/amasson42/bluediff
+It is not made by Epic Games. Unreal Engine is a trademark of Epic Games, Inc.

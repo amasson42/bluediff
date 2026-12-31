@@ -28,7 +28,7 @@ This writes `dist/bluediff-extension.zip`, and the same files in the folder `dis
 
 **To try it:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and choose `bluediff-extension.zip`. Firefox forgets it when it closes.
 
-**To keep it:** Firefox only keeps extensions signed by Mozilla. Send the zip file to [addons.mozilla.org](https://addons.mozilla.org/developers/) with your own account and choose to distribute it yourself. Mozilla signs it and gives you a file to install. Before you do, put your own ID in `browser_specific_settings` in `extension/manifest.json`, and build it.
+**To keep it:** Firefox only keeps extensions signed by Mozilla. Until Bluediff is in Mozilla's store, sign your own copy: put your own ID in `browser_specific_settings` in `extension/manifest.json`, build it, send the zip file to [addons.mozilla.org](https://addons.mozilla.org/developers/) with your account, and choose to distribute it yourself. Mozilla gives you a file to install.
 
 ## Turn it on for your forge
 
@@ -52,4 +52,4 @@ Some forges send the browser to S3 for LFS files. The first time, the graph does
 | Scripts, storage | To run on your sites, and to remember them |
 | Web requests | To learn which S3 address a forge uses. It only sees the sites you allowed |
 
-Files are read in your browser. The extension sends nothing anywhere, and changes nothing on the forge.
+Files are read in your browser. The extension sends nothing anywhere, and changes nothing on the forge. More in [Privacy](PRIVACY.md).

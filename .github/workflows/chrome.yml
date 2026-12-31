@@ -1,0 +1,63 @@
+# Sends the extension of a published version to the Chrome Web Store.
+#
+# "Test and publish" starts it after each release. To start it by hand: Actions > this workflow > Run workflow.
+# The run cancels itself when these secrets of the repository are not set: CHROME_SERVICE_ACCOUNT, CHROME_PUBLISHER_ID and CHROME_ITEM_ID.
+# How to get them: docs/STORES.md
+name: Publish to Chrome
+run-name: Publish ${{ inputs.version }} to Chrome
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A published version, such as v1.2.3
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency: publish-chrome
+
+jobs:
+  secrets:
+    name: are the secrets set
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      READY: ${{ secrets.CHROME_SERVICE_ACCOUNT != '' && secrets.CHROME_PUBLISHER_ID != '' && secrets.CHROME_ITEM_ID != '' }}
+    steps:
+      # It takes a moment before the run stops. If it does not, this step fails, so that nothing is published.
+      - if: env.READY != 'true'
+        run: |
+          echo "::notice::Cancelled: this repository does not have the secrets CHROME_SERVICE_ACCOUNT, CHROME_PUBLISHER_ID and CHROME_ITEM_ID. See docs/STORES.md."
+          gh run cancel "$GITHUB_RUN_ID"
+          sleep 120
+          exit 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  publish:
+    needs: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: extension/store/get.sh "$VERSION" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: >
+          docker run --rm -e CHROME_SERVICE_ACCOUNT -e CHROME_PUBLISHER_ID -e CHROME_ITEM_ID -v "$PWD:/workspace:ro" -w /workspace node:24
+          node extension/store/chrome.mjs release/bluediff-extension.zip
+        env:
+          CHROME_SERVICE_ACCOUNT: ${{ secrets.CHROME_SERVICE_ACCOUNT }}
+          CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
+          CHROME_ITEM_ID: ${{ secrets.CHROME_ITEM_ID }}

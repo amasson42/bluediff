@@ -26,7 +26,11 @@ The standard delivery is the Docker image of the Bluediff service. The other fil
 
 - [x] Take the version number of the extension from the version tag
 - [x] Check the built extension with Mozilla's own checker, `web-ext lint`
-- [ ] Decide how Firefox users keep it installed: Firefox only keeps extensions signed by Mozilla, which needs an account
+- [x] Decide how Firefox users keep it installed: Firefox only keeps extensions signed by Mozilla. It will be in Mozilla's store, with the ID `bluediff@amasson42.github.io`
+- [x] Texts, screenshots, privacy page and [guide](../STORES.md) for the two stores
+- [x] A workflow for each store, that sends the extension after a release and cancels itself when its secrets are not set. Tested against pretend stores
+- [ ] First version in the Firefox store: needs an account
+- [ ] First version in the Chrome store: needs an account, and is sent by hand
 
 ## Example
 

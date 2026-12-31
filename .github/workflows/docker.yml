@@ -3,7 +3,8 @@
 #   pull request         tests, and builds the image without publishing it
 #   push to main         also publishes ghcr.io/<owner>/<repository>:main
 #   push of tag v1.2.3   also tests in real forges, publishes the image as :1.2.3, :1.2 and :latest,
-#                        and adds the forge files and the browser extension to the release v1.2.3
+#                        adds the forge files and the browser extension to the release v1.2.3,
+#                        and starts firefox.yml and chrome.yml, which send the extension to the browsers' stores
 name: Test and publish
 
 on:
@@ -119,6 +120,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
+      actions: write
       contents: write
     steps:
       - uses: actions/checkout@v7
@@ -131,3 +133,10 @@ jobs:
           gh release upload "$VERSION" release/* --clobber
         env:
           GH_TOKEN: ${{ github.token }}
+      # Each one cancels itself when the secrets of its store are not set.
+      - run: |
+          gh workflow run firefox.yml --ref "$VERSION" -f version="$VERSION"
+          gh workflow run chrome.yml --ref "$VERSION" -f version="$VERSION"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

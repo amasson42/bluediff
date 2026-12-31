@@ -53,6 +53,8 @@ With LFS, put `| git lfs smudge` before each `>`. The page knows these three nam
 | Each push to `main` | The Docker image `ghcr.io/amasson42/bluediff:main`, for Intel/AMD and ARM: the page, with the files for a forge and the extension |
 | Each tag such as `v0.1.0` | The same image as `0.1.0`, `0.1` and `latest`, and a [release](https://github.com/amasson42/bluediff/releases) with the forge files and the extension to download. The tests also run in a real Gitea and Forgejo first |
 
+After a release, two more workflows send the extension to the stores of [Firefox](.github/workflows/firefox.yml) and [Chrome](.github/workflows/chrome.yml). Each one cancels itself when the secrets of its store are not set: see [how to publish the extension](docs/STORES.md).
+
 ## Build without Docker
 
 You need Rust with the `wasm32-unknown-unknown` target, and Node 24.
