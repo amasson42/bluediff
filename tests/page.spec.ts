@@ -550,6 +550,18 @@ test('a change in a component of the C++ class, and timelines', async ({ page })
   await expect(page.locator('td', { hasText: '3.0: -90.0' })).toBeVisible();
 });
 
+test('physics assets and IK rigs: bodies, constraints, chains and goals', async ({ page }) => {
+  await open(page, '5.2_PA_GC_SourceType_v1.uasset', '5.2_PA_GC_SourceType.uasset');
+  await page.getByRole('button', { name: 'Bodies' }).click();
+  await expect(page.locator('.widget.added', { hasText: /^\+UpperArm_LBody/ })).toBeVisible();
+  await page.locator('.widget', { hasText: /LowerArm_LBody/ }).click();
+  await expect(page.locator('.details')).toContainText('Does not collide with');
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await choose(page, '5.8_IK_Humanoid.uasset');
+  await page.locator('.widget', { hasText: 'LeftLegChain' }).click();
+  await expect(page.locator('.details')).toContainText('leftUpperLeg');
+});
+
 test('maps: the actors, the settings of the world and the level Blueprint', async ({ page }) => {
   await open(page, '5.8_L_KPS_Stage_v1.umap', '5.8_L_KPS_Stage.umap');
   await expect(page.locator('.summary')).toContainText('L_KPS_Stage');

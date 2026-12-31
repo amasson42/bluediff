@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{actor, anim, blueprint, data, editor_graph, image, material, metasound, names, niagara, other, pcg, rig, sequence, state_tree, table, widget, world};
+use crate::{actor, anim, blueprint, data, editor_graph, ik, image, material, metasound, names, niagara, other, pcg, physics, rig, sequence, state_tree, table, widget, world};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -51,7 +51,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         .or_else(|| find(&|o| material::is_material(&o.class) || table::rows(o).is_some()))
         .or_else(|| find(&image::is_texture))
         .or_else(|| find(&|o| editor_graph::find(&src, o).is_some()))
-        .or_else(|| find(&|o| state_tree::is_state_tree(o) || anim::is_anim(o) || niagara::is_niagara(o) || pcg::is_pcg(o) || metasound::is_metasound(o) || sequence::is_sequence(&src, o)))
+        .or_else(|| find(&|o| state_tree::is_state_tree(o) || anim::is_anim(o) || niagara::is_niagara(o) || pcg::is_pcg(o) || metasound::is_metasound(o) || sequence::is_sequence(&src, o) || physics::is_physics(o) || ik::is_ik(o)))
         .or_else(|| find(&|o| data::is_data(&src, o)))
         .or_else(|| find(&|o| other::is_other(&src, o)))
         .ok_or_else(|| ReadError::new("not_supported", unsupported(&src)))?;
@@ -99,6 +99,11 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         Content { graphs, widgets: sequence::tree(&src, main), tree_title: "Tracks", tables: sequence::tables(&src, main), ..Default::default() }
     } else if pcg::is_pcg(main) {
         Content { graphs: pcg::graphs(&src), tables: pcg::tables(&src, main), ..Default::default() }
+    } else if physics::is_physics(main) {
+        notes.extend(physics::note(&src, main));
+        Content { widgets: physics::tree(&src, main), tree_title: "Bodies", tables: physics::tables(&src, main), ..Default::default() }
+    } else if ik::is_ik(main) {
+        Content { widgets: ik::tree(&src, main), tree_title: ik::title(main), tables: ik::tables(&src, main), ..Default::default() }
     } else if anim::is_anim(main) {
         Content { tables: anim::tables(&src, main), ..Default::default() }
     } else if image::is_texture(main) {

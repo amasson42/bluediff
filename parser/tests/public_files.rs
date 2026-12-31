@@ -626,6 +626,44 @@ fn every_other_kind() {
 }
 
 #[test]
+fn physics_assets_and_ik() {
+    let find = |m: &Model, id: &str| {
+        let w = m.widgets.iter().find(|w| w.id == id).unwrap_or_else(|| panic!("{id}"));
+        (w.class.clone(), w.parent.clone(), w.properties.iter().map(|p| format!("{} = {}", p.name, p.value)).collect::<Vec<_>>())
+    };
+    // The author took the clavicles out, and added the upper arms.
+    let (old, new) = (load("5.2_PA_GC_SourceType_v1.uasset"), load("5.2_PA_GC_SourceType.uasset"));
+    assert_eq!((new.class.as_str(), new.tree_title), ("PhysicsAsset", "Bodies"));
+    let bodies = |m: &Model| m.widgets.iter().filter(|w| w.class == "Body").count();
+    assert_eq!((bodies(&old), bodies(&new)), (8, 8));
+    assert_eq!(find(&old, "LowerArm_L").1, "Clavicle_L");
+    let (_, parent, settings) = find(&new, "LowerArm_L");
+    assert_eq!(parent, "UpperArm_L");
+    assert!(settings.contains(&"Capsule 1.Radius = 4.886904".into()));
+    assert!(settings.contains(&"Does not collide with = Hand_L\nHand_R\nHead\nLowerArm_R\nUpperArm_L\nUpperArm_R".into()));
+    let (class, parent, settings) = find(&new, "LowerArm_L to UpperArm_L");
+    assert_eq!((class.as_str(), parent.as_str()), ("Constraint", "LowerArm_L"));
+    assert!(settings.contains(&"ProfileInstance.TwistLimit.TwistMotion = ACM_Limited".into()));
+
+    let m = load("5.8_IK_Humanoid.uasset");
+    assert_eq!(find(&m, "Chain LeftLeg").2, ["StartBone = leftUpperLeg", "EndBone = leftFoot", "IKGoalName = LeftFootIK"]);
+    assert_eq!(find(&m, "Goal LeftFootIK").2[0], "BoneName = leftFoot");
+    let solver = m.widgets.iter().find(|w| w.id == "solver 1").unwrap();
+    assert_eq!((solver.name.as_str(), solver.properties[0].value.as_str()), ("Full Body IK Solver", "hips"));
+    assert_eq!(m.widgets.iter().filter(|w| w.parent == "solver 1" && w.class == "FBIK Goal").count(), 4);
+    assert!(table(&m, "Settings").iter().all(|r| !r[0].starts_with("Skeleton")));
+
+    // The steps are structures since 5.6. Before, each chain was an object.
+    let m = load("5.7_RTG_Mixamo.uasset");
+    let (_, parent, _) = find(&m, "step Retarget IK Goals");
+    assert_eq!(parent, "step Run IK Rig");
+    assert!(find(&m, "step FK Chains").2.contains(&"ChainMapping.ChainMap.Spine = Spine".into()));
+    let m = load("5.4_RTG_Mannequin.uasset");
+    assert_eq!(find(&m, "Chain RightArm").2[..2], ["SourceChain = RightArm", "FK.PoleVectorMatching = 1.0"]);
+    assert_eq!(table(&m, "Poses")[0][..3], ["T Pose", "Source", "Root offset"]);
+}
+
+#[test]
 fn inherited_components_and_timelines() {
     let component = |m: &Model, name: &str| {
         let c = m.blueprint.as_ref().unwrap().components.iter().find(|c| c.name == name).unwrap_or_else(|| panic!("{name}"));

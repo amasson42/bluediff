@@ -87,7 +87,9 @@ The parser stays at a fixed version. It passed its first test on 74 public Bluep
 | State trees | Tree of states. Tasks, conditions and transitions are under their state, with where their inputs come from | Milestone 10 |
 | Sound cues | Graph | Milestone 10 |
 | Skeletons | Tree of bones, with the place of each one | Milestone 10 |
-| Meshes, animation sequences, sounds, physics assets, and any class that is not in this table | Settings, what the Content Browser says about it (triangles, length), and its preview. The page says what is not compared | Milestone 10 |
+| Physics assets | Tree of bodies with their shapes. A constraint is under the body that it holds, and gives its place in the tree | Milestone 11 |
+| IK rigs and retargeters | Tree of solvers or steps, goals and chains. Table for the poses | Milestone 11 |
+| Meshes, animation sequences, sounds, and any class that is not in this table | Settings, what the Content Browser says about it (triangles, length), and its preview. The page says what is not compared | Milestone 10 |
 | Behavior trees, environment queries | Graph from top to bottom. Decorators, services and tests are rows of their node | Milestone 10 |
 | Maps (`.umap`) | List of the actors with their settings, the settings of the world, the levels inside it, and the graphs of the level Blueprint | Milestone 10 |
 

@@ -10,8 +10,8 @@
 
 ## Assets for animation and physics
 
-- [ ] Physics assets: a tree with the shapes and settings of each bone, and the constraints between them
-- [ ] IK rigs and retargeters: goals, solvers and chains
+- [x] Physics assets: a tree with the shapes and settings of each bone, and the constraints between them
+- [x] IK rigs and retargeters: goals, solvers, chains, steps and poses
 
 ## A whole pull request
 
@@ -20,4 +20,5 @@
 
 ## Limits
 
+- Of a convex shape in a physics asset, only the size and the number of points are compared. The page says so.
 - Only what is different from the C++ class or the parent Blueprint is in the file. A setting that goes back to the value of its parent shows as removed.
