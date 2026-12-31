@@ -105,7 +105,7 @@ pub fn has_native_parser(name: &str) -> bool {
                 | "RichCurveKey" | "SimpleCurveKey" | "ExpressionInput" | "MaterialAttributesInput"
                 | "ColorMaterialInput" | "ScalarMaterialInput" | "ShadingModelMaterialInput"
                 | "SubstrateMaterialInput" | "VectorMaterialInput" | "Vector2MaterialInput" | "NavAgentSelector"
-                | "InstancedStruct" | "InstancedPropertyBag" | "EdGraphPinType" | "NameCurveKey" | "StringCurveKey" | "FontCharacter"
+                | "InstancedStruct" | "InstancedPropertyBag" | "NiagaraVariableBase" | "NiagaraVariable" | "NiagaraVariableWithOffset" | "EdGraphPinType" | "NameCurveKey" | "StringCurveKey" | "FontCharacter"
                 | "DeprecateSlateVector2D" | "MovieSceneFrameRange" | "MovieSceneFloatChannel"
                 | "MovieSceneDoubleChannel" | "FontData" | "MaterialOverrideNanite"
         )
@@ -427,6 +427,25 @@ pub fn read_native(pr: &PropReader, r: &mut Reader, name: &str, size: Option<usi
             };
             n.r.seek(end)?;
             sv(name, vec![("StructType", Value::Object(st)), ("Value", inner)])
+        }
+        "NiagaraVariableBase" | "NiagaraVariable" | "NiagaraVariableWithOffset" => {
+            // FNiagaraVariableBase::Serialize (NiagaraTypes.cpp): the name, then the type as tagged properties.
+            let variable = pkg.read_fname(n.r)?;
+            let end = size.map(|s| n.r.pos() - 8 + s).unwrap_or(n.r.len()).min(n.r.len());
+            let mut fields = vec![Property::new("Name", Value::Name(variable))];
+            let ty = StructValue { type_name: "NiagaraTypeDefinition".into(), fields: pr.read_properties(n.r, end, depth + 1)?, native: false };
+            fields.push(Property::new("TypeDef", Value::Struct(Box::new(ty))));
+            if name == "NiagaraVariable" {
+                let count = n.r.i32()?;
+                if count < 0 || count as usize > n.r.remaining() {
+                    return Err(ParseError::Unsupported("value of a Niagara variable".into()));
+                }
+                let bytes = n.r.bytes(count as usize)?.to_vec();
+                fields.push(Property::new("VarData", Value::Array(bytes.into_iter().map(|b| Value::UInt(b as u64)).collect())));
+            } else if name == "NiagaraVariableWithOffset" {
+                fields.push(Property::new("Offset", Value::Int(n.r.i32()? as i64)));
+            }
+            return Ok(Some(Value::Struct(Box::new(StructValue { type_name: name.into(), fields, native: false }))));
         }
         "InstancedPropertyBag" => {
             // FInstancedPropertyBag::Serialize (PropertyBag.cpp): a list of fields, then their values as tagged properties.

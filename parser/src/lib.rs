@@ -9,6 +9,7 @@ mod image;
 mod material;
 pub mod model;
 mod names;
+mod niagara;
 mod rig;
 mod state_tree;
 mod table;

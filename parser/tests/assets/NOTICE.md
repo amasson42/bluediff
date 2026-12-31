@@ -12,7 +12,7 @@ These files come from public projects and keep their own licenses. The number in
 | `5.0_JapaneseMapleLeafCurveBase` | [EmbarrassingMoment/ProceduralDrawingMaterialSamples](https://github.com/EmbarrassingMoment/ProceduralDrawingMaterialSamples) | MIT, Copyright (c) 2022 EmbarrassingMoment(くろれきし) |
 | `5.1_ABP_Bomber`, `5.2_ABP_Bomber`, `5.5_DA_UI`, `5.6_DA_UI`, `5.5_WBP_HUD`, `5.7_DT_GameDifficulty`, `5.7_MI_Bomb_Blue`, `5.7_ST_GameState`, and the `_v1` of the last four | [JanSeliv/Bomber](https://github.com/JanSeliv/Bomber) | MIT, Copyright (c) Yevhenii Selivanov |
 | `5.2_BT_Enemy` | [BenPyton/DungeonExample](https://github.com/BenPyton/DungeonExample) | CC0-1.0 |
-| `5.2_BP_Enemy`, `5.2_M_Background`, `5.2_MI_Background` | [YspCoder/PixelAdventure2D-UE5](https://github.com/YspCoder/PixelAdventure2D-UE5) | CC0-1.0 |
+| `5.2_BP_Enemy`, `5.2_M_Background`, `5.2_MI_Background`, `5.2_NS_BreakBlock` | [YspCoder/PixelAdventure2D-UE5](https://github.com/YspCoder/PixelAdventure2D-UE5) | CC0-1.0 |
 | `5.3_ABP_Boss` | [M-U-T-E/basic-action-combat-proto](https://github.com/M-U-T-E/basic-action-combat-proto) | MIT, Copyright (c) 2026 mute. |
 | `5.3_EQ_FindFleeLocation` | [rolandsarosy/unreal-engine-cpp-multiplayer-course](https://github.com/rolandsarosy/unreal-engine-cpp-multiplayer-course) | MIT, Copyright (c) 2024 Roland Sárosy |
 | `5.3_GameplayLevelsDataTableBP`, `5.3_Sedan_TorqueCurve` | [ScrappyCocco/UETrafficGame](https://github.com/ScrappyCocco/UETrafficGame) | MIT, Copyright (c) 2023 Michele |
@@ -26,6 +26,7 @@ These files come from public projects and keep their own licenses. The number in
 | `5.6_MPC_Grass` | [tempo-sim/Tempo](https://github.com/tempo-sim/Tempo) | Apache-2.0 |
 | `5.7_WBP_FriendEntry` | [guillemalqueza/Multiplayer-Social-Framework-Sample](https://github.com/guillemalqueza/Multiplayer-Social-Framework-Sample) | MIT, Copyright (c) 2026 Guillem Alqueza Mayench |
 | `5.8_DT_Products` | [ONE-store/onesdk_unreal](https://github.com/ONE-store/onesdk_unreal) | Apache-2.0 |
+| `5.6_NS_Damage` | [Teivrim/UE-Gameplay-Kit](https://github.com/Teivrim/UE-Gameplay-Kit) | MIT, Copyright (c) 2026 TEIVRIM |
 | `5.7_BS_Move`, `5.8_CR_Humanoid_CtrlIK` | [BxKangKi/UE5-V3DSimulator](https://github.com/BxKangKi/UE5-V3DSimulator) | MIT, Copyright (c) 2026 BxKangKi |
 | `5.8_M_Decal`, `5.8_MF_Foliage` | [BxKangKi/ShaderLibrary](https://github.com/BxKangKi/ShaderLibrary) | MIT, Copyright (c) 2025 Kiyeon Kang |
 | `5.8_WBP_AnimTest` | [tera8m4/rust-uasset](https://github.com/tera8m4/rust-uasset) | MIT-0, Copyright 2025 tera8 |

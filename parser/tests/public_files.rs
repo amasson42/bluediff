@@ -519,6 +519,25 @@ fn control_rigs() {
     assert!(m.notes.iter().any(|n| n.contains("hierarchy")));
 }
 
+#[test]
+fn niagara() {
+    let m = load("5.2_NS_BreakBlock.uasset");
+    assert_eq!((m.class.as_str(), m.tree_title), ("NiagaraSystem", "Modules"));
+    let item = |class: &str, name: &str| m.widgets.iter().find(|w| w.class == class && w.name == name).unwrap_or_else(|| panic!("{class} {name}"));
+    let gravity = item("Module", "Gravity Force");
+    assert_eq!((gravity.parent.as_str(), item("Stage", "Particle Update").parent.as_str()), (item("Stage", "Particle Update").id.as_str(), item("Emitter", "Empty").id.as_str()));
+    // The number of an input is saved as bytes, in the script and not in the graph.
+    assert!(gravity.properties.iter().any(|p| p.name == "Gravity" && p.value == "(X=0.0, Y=0.0, Z=-2050.0)"));
+    assert!(item("Renderer", "Sprite Renderer").properties.iter().any(|p| p.name == "Material"));
+    assert_eq!((m.graphs.len(), m.graphs[0].name.as_str()), (1, "ScratchDynamicInput"));
+    assert!(m.graphs[0].nodes.iter().any(|n| n.title == "Map Get"));
+
+    // An emitter without graphs: it has a list of modules.
+    let m = load("5.6_NS_Damage.uasset");
+    let velocity = m.widgets.iter().find(|w| w.name == "Add Velocity").unwrap();
+    assert!(velocity.properties.iter().any(|p| p.name == "ConeVelocityDistribution.Min" && p.value == "100.0"));
+}
+
 /// Settings that the parser could not read would show as "<undecoded …>".
 #[test]
 fn every_value_is_read() {

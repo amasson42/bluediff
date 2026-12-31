@@ -181,7 +181,7 @@ export const center = (b: Box) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2
 
 function shapeOf(node: Node): Shape {
   if (node.class === 'EdGraphNode_Comment') return 'comment';
-  if (node.class === 'K2Node_Knot' || node.class === 'MaterialExpressionReroute') return 'knot';
+  if (node.class === 'K2Node_Knot' || /Reroute(Node)?$/.test(node.class)) return 'knot';
   if (node.class === 'AnimStateTransitionNode') return 'transition';
   if (/^AnimState(Entry|Conduit|Alias)?Node$/.test(node.class)) return 'state';
   if (node.class === 'K2Node_VariableSet') return 'set';

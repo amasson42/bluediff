@@ -62,7 +62,7 @@ pub struct Image {
     pub height: u32,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Entry {
     pub name: String,
     pub value: String,

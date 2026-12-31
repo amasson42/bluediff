@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{actor, anim, data, editor_graph, image, material, names, rig, state_tree, table, widget};
+use crate::{actor, anim, data, editor_graph, image, material, names, niagara, rig, state_tree, table, widget};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -50,7 +50,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         .or_else(|| find(&|o| material::is_material(&o.class) || table::rows(o).is_some()))
         .or_else(|| find(&image::is_texture))
         .or_else(|| find(&|o| editor_graph::find(&src, o).is_some()))
-        .or_else(|| find(&|o| state_tree::is_state_tree(o) || anim::is_anim(o)))
+        .or_else(|| find(&|o| state_tree::is_state_tree(o) || anim::is_anim(o) || niagara::is_niagara(o)))
         .or_else(|| find(&|o| data::is_data(&src, o)))
         .ok_or_else(|| ReadError::new("not_supported", unsupported(&src)))?;
     if pkg.uses_unversioned_properties() || pkg.is_filter_editor_only() {
@@ -81,6 +81,9 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         Content { graphs: src.graphs_of(vec![graph], &mut warnings), tables: editor_graph::tables(&src, main), ..Default::default() }
     } else if state_tree::is_state_tree(main) {
         Content { widgets: state_tree::tree(&src, main), tree_title: "States", tables: state_tree::tables(&src, main), ..Default::default() }
+    } else if niagara::is_niagara(main) {
+        let graphs = src.only_graphs(niagara::graphs(&src, main), &mut warnings);
+        Content { graphs, widgets: niagara::tree(&src, main), tree_title: "Modules", tables: niagara::tables(&src, main), ..Default::default() }
     } else if anim::is_anim(main) {
         Content { tables: anim::tables(&src, main), ..Default::default() }
     } else if image::is_texture(main) {
@@ -411,6 +414,11 @@ impl<'a> Source<'a> {
                 found.push((o.index, if collapsed { GraphKind::Collapsed } else { GraphKind::Other }));
             }
         }
+        self.only_graphs(found, warnings)
+    }
+
+    /// These graphs and nothing else.
+    fn only_graphs(&self, mut found: Vec<(i32, GraphKind)>, warnings: &mut Vec<String>) -> Vec<Graph> {
         for (index, kind) in &mut found {
             *kind = match self.object(*index).map_or("", |g| g.class.as_str()) {
                 "AnimationGraph" => GraphKind::Animation,
@@ -456,7 +464,7 @@ impl<'a> Source<'a> {
                         Some(Value::Guid(g)) => g.to_string(),
                         _ => String::new(),
                     },
-                    name: self.name(index),
+                    name: self.object(index).and_then(|g| niagara::graph_name(self, g)).unwrap_or_else(|| self.name(index)),
                     kind,
                     owner: ids.get(&self.asset.package.outer_of(index)).cloned(),
                     nodes: nodes.iter().map(|n| self.node(n, ids[&n.index].clone())).collect(),
@@ -496,13 +504,13 @@ impl<'a> Source<'a> {
                 Some(s) if !s.ends_with("Enabled") => s.rsplit("::").next().unwrap_or(s).to_string(),
                 _ => String::new(),
             },
-            pins: editor_graph::pins(self, n, n.pins().iter().map(|p| self.pin(p)).collect()),
+            pins: niagara::pins(n, editor_graph::pins(self, n, n.pins().iter().map(|p| self.pin(p)).collect())),
             properties: self.node_settings(n),
         }
     }
 
     fn node_settings(&self, n: &Object) -> Vec<Entry> {
-        if let Some(settings) = editor_graph::settings(self, n) {
+        if let Some(settings) = editor_graph::settings(self, n).or_else(|| niagara::settings(self, n)) {
             return settings;
         }
         if !n.class.starts_with("AnimGraphNode_") {
@@ -570,7 +578,7 @@ impl<'a> Source<'a> {
 
     /// Title, and the second line that says what the node works on.
     fn title(&self, n: &Object) -> (String, String) {
-        if let Some(title) = editor_graph::title(self, n) {
+        if let Some(title) = editor_graph::title(self, n).or_else(|| niagara::title(self, n)) {
             return title;
         }
         let text = |name: &str| self.text(n.prop(name));

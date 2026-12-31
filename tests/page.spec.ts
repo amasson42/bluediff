@@ -496,6 +496,17 @@ test('state trees: states with their tasks and transitions', async ({ page }) =>
   await expect(page.locator('.details ins')).toHaveText('On Event Event.NewMainMenu.MenuReady → Menu');
 });
 
+test('Niagara: the modules of each emitter with their inputs', async ({ page }) => {
+  const old = load('5.2_NS_BreakBlock');
+  const model = structuredClone(old);
+  model.widgets!.find((w) => w.name === 'Gravity Force')!.properties.find((p) => p.name === 'Gravity')!.value = '(X=0.0, Y=0.0, Z=-980.0)';
+  await fakeModels(page, old, model);
+  await open(page, ...notification);
+  await expect(page.locator('.tree h2')).toHaveText('Modules');
+  await page.locator('.widget.changed', { hasText: 'Gravity Force' }).click();
+  await expect(page.locator('.details')).toContainText('Z=-980.0');
+});
+
 test('lists in a cell, and an asset that is empty', async ({ page }) => {
   const asset = (value: string) => ({ ...load('5.4_DA_Sword'), tables: [{ title: 'Settings', columns: ['Name', 'Value'], rows: [{ id: 'Tags', cells: ['Tags', value] }] }] });
   await fakeModels(page, asset('Red\nGreen'), asset('Red\nBlue\nGreen'));
