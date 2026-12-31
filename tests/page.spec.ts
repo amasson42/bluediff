@@ -100,6 +100,8 @@ test('zoom and pan move both sides together, and nothing can be edited', async (
   const at = [pane.x + 60, pane.y + pane.height - 40] as const;
   const positions = () => page.locator('.node .body').evaluateAll((all) => all.map((e) => `${e.getAttribute('x')},${e.getAttribute('y')}`));
   const before = await positions();
+  // The view has its place from the first frame on.
+  await expect.poll(async () => (await views())[0]).toBeTruthy();
   const first = await views();
 
   // The wheel belongs to the page until the graph is clicked.
