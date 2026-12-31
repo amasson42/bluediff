@@ -5,7 +5,7 @@
 ## Assets
 
 - [x] Actors of a level saved in a file each: label, level, place and settings, with a table for each component
-- [ ] Textures: both images, and the settings
+- [x] Textures: both pictures, what is different between them, and the settings
 - [ ] Behavior trees: graph, with decorators, services and the settings of each task
 - [ ] State trees: the states, with their tasks, conditions and transitions
 - [ ] Animation montages, blend spaces and other compositions: sections, notifies and samples
@@ -22,3 +22,4 @@
 - The file of an actor has a name made of random letters, and the list of files of the forge shows only that. The label of the actor appears when its graph is opened.
 - A folder of the Outliner is a file of its own. An actor only has the ID of its folder.
 - The shape of a landscape is not compared.
+- Unreal packs most pictures in a way that only its own code can read: the open decoder that exists has an unclear license. Then the preview of the editor is shown, 256 pixels wide at most. When the picture is a PNG or a JPEG stored as it is, it is shown in full.

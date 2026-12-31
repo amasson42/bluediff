@@ -432,6 +432,26 @@ fn level_actors() {
     assert!(!table(&m, "StaticMeshComponent0").iter().any(|r| r[0].contains("DerivedData")));
 }
 
+#[test]
+fn textures() {
+    // The picture itself is in the file.
+    let data = std::fs::read(assets().join("5.4_T_Skill.uasset")).unwrap();
+    let m = read(data.clone()).unwrap();
+    let image = m.image.as_ref().unwrap();
+    assert_eq!((image.title.as_str(), image.kind.as_str(), image.width, image.height), ("Image", "image/jpeg", 512, 512));
+    assert_eq!(data[image.offset..image.offset + image.size][..3], [0xFF, 0xD8, 0xFF]);
+    assert_eq!(data[image.offset + image.size - 2..image.offset + image.size], [0xFF, 0xD9]);
+    assert!(m.notes.is_empty());
+
+    // Only the preview can be read.
+    let (old, new) = (load("5.4_T_UVChecker_v1.uasset"), load("5.4_T_UVChecker.uasset"));
+    let image = new.image.as_ref().unwrap();
+    assert_eq!((image.title.as_str(), image.width, image.height), ("Preview", 256, 256));
+    assert_ne!(old.image.as_ref().unwrap().id, image.id);
+    assert!(new.notes[0].contains("small preview"));
+    assert!(table(&new, "Settings").contains(&vec!["Source.SizeX", "1024"]));
+}
+
 /// Settings that the parser could not read would show as "<undecoded …>".
 #[test]
 fn every_value_is_read() {

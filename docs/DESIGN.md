@@ -92,6 +92,7 @@ The parser gives the viewer a model that does not depend on the engine version:
 - **Pin:** ID, name, direction, type, default value, hidden or not, links to other pins.
 - **Blueprint:** parent class, variables, components, class defaults. Other assets do not have it.
 - **Widget:** ID, name, class, parent, settings of its place in the parent, own settings.
+- **Picture:** its place in the file, format and size. The page has the file, and the browser decodes it.
 - **Table:** columns and rows. Used for data tables, material parameters, widget bindings and animations, and for all that is in a data asset, a structure, an enumeration, a curve or a string table.
 
 Rules:
@@ -145,6 +146,7 @@ The value of a structure is one setting on a node, and one cell in a data table.
 - Values are on the nodes: booleans as switches, colours as squares, text in full on up to 12 lines, under the name of its pin like in the editor. A changed value shows the old and the new one. The details have the value as the file has it. Structs other than colours are only written in the details, or when they changed.
 - State machines are drawn like in the editor: a transition is a round button between two states. A double click on a node opens the graph inside it, and a button leads back.
 - UI widgets are a list with one line each, indented like the tree in the editor. A click shows the settings of the widget, changed ones first.
+- Pictures are next to each other, then the new one in grey with the changed pixels in red. They are drawn on a canvas, since a page can forbid pictures that do not come from its own address.
 - Changed rows of a table come first. The others are shown 200 at first, then on demand.
 - Read-only: zoom and pan work; moving, linking, deleting and pasting do not.
 - Unknown node types still appear, with their pins and a title made from their class name.

@@ -26,6 +26,11 @@ pub struct Model {
     /// Everything that is best read as rows, besides what `blueprint` holds.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tables: Vec<Table>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<Image>,
+    /// What people should know about this view, such as what it leaves out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
     /// Parts that could not be read, or that disagree with each other.
     pub warnings: Vec<String>,
 }
@@ -38,6 +43,20 @@ pub struct Blueprint {
     pub variables: Vec<Variable>,
     pub components: Vec<Component>,
     pub defaults: Vec<Entry>,
+}
+
+/// A picture that is in the file as it is. The page reads it from there.
+#[derive(Debug, Serialize)]
+pub struct Image {
+    pub title: String,
+    /// The same in two versions when the picture did not change.
+    pub id: String,
+    /// "image/png", "image/jpeg", or the raw pixels "bgra8" and "g8".
+    pub kind: String,
+    pub offset: usize,
+    pub size: usize,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Debug, Serialize)]

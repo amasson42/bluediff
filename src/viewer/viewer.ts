@@ -5,11 +5,12 @@ import type { TreeDiff, TreeItem } from '../diff/tree';
 import type { Entry, Model } from '../model';
 import { el } from './dom';
 import { cut } from './layout';
-import { closeWidget, colored, createShell, drawRows, drawTree, goToWidget, graphName, heading, KINDS, line, short, shortPair, sign, table, WORDS, type ViewerOptions } from './shell';
+import { drawPictures, type Pictures } from './picture';
+import { closeWidget, colored, createShell, drawRows, drawTree, goToWidget, graphName, heading, KINDS, line, remarks, short, shortPair, sign, table, WORDS, type ViewerOptions } from './shell';
 
 export type { ViewerOptions };
 
-type Target = GraphDiff | TreeDiff | TableDiff;
+type Target = GraphDiff | TreeDiff | TableDiff | Pictures;
 
 export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTMLElement {
   let current: Target | undefined;
@@ -27,6 +28,10 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
     const count = diff.tree.items.filter((w) => w.state !== 'same').length;
     others.unshift(item(diff.tree, diff.tree.title, String(diff.tree.items.length), count ? 'changed' : 'same', count));
   }
+  const [old, now] = [diff.before?.image, diff.after?.image];
+  const pictures = (old || now) && { pictures: diff.single ? [{ title: '', image: now ?? old }] : [{ title: 'Before', image: old }, { title: 'After', image: now }] };
+  const sameImage = diff.single || old?.id === now?.id;
+  if (pictures) others.unshift(item(pictures, now?.title ?? old!.title, '', sameImage ? 'same' : 'changed', sameImage ? 0 : 1));
   shell.fill(diff.graphs, graphItem, others, !!(diff.after ?? diff.before)!.blueprint);
 
   function open(target: Target) {
@@ -41,7 +46,8 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
         return { ...w, name, type, about: w.state === 'changed' ? `${count} change${count > 1 ? 's' : ''}` : WORDS[w.state] };
       });
       shell.show(target, drawTree(target.title, rows, (id) => showWidget(target.items.find((w) => w.id === id))), treeChanges(target), 'tree');
-    } else shell.show(target, drawTable(target), [], 'table');
+    } else if ('pictures' in target) shell.show(target, drawPictures(target), [], 'table');
+    else shell.show(target, drawTable(target), [], 'table');
   }
 
   function showGraph() {
@@ -165,7 +171,7 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
 
   // Open where there is something to see.
   const [graph, tree] = [diff.graphs[0], diff.tree];
-  const start = [graph?.state !== 'same' && graph, tree?.items.some((w) => w.state !== 'same') && tree, diff.tables.find(countRows), graph, tree, diff.tables[0]].find((t) => !!t);
+  const start = [graph?.state !== 'same' && graph, tree?.items.some((w) => w.state !== 'same') && tree, !sameImage && pictures, diff.tables.find(countRows), graph, tree, pictures, diff.tables[0]].find((t) => !!t);
   if (start) open(start);
   return host;
 }
@@ -179,14 +185,12 @@ export function countChanges(graph: GraphDiff): number {
 const countRows = (t: TableDiff) => t.rows.filter((r) => r.state !== 'same').length + t.columns.filter((c) => c.state !== 'same').length;
 
 function notes(diff: ModelDiff): string[] {
-  const out: string[] = [];
+  const out = remarks(diff.before, diff.after);
   for (const [name, model] of [['before', diff.before], ['after', diff.after]] as const) {
     if (!model) continue;
     const version = diff.single ? 'This file' : `The version ${name}`;
     if (model.newerThanSupported) out.push(`${version} was saved by a newer engine than Bluediff knows. Some parts may be missing.`);
-    const other = model === diff.before ? diff.after : diff.before;
-    // What is true of both versions is said once.
-    out.push(...model.warnings.filter((w) => name === 'before' || !other?.warnings.includes(w)).map((w) => (other?.warnings.includes(w) ? w : `${version}: ${w}`)));
+    out.push(...model.warnings.map((w) => `${version}: ${w}`));
   }
   const empty = (model: Model | undefined) => !model || !(model.blueprint || model.graphs.length || model.widgets?.length || model.tables?.length);
   if (empty(diff.before) && empty(diff.after)) return [...out, 'This asset is empty.'];

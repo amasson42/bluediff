@@ -133,3 +133,9 @@ tr[class*=by-], td[class*=by-] { background: color-mix(in srgb, var(--state) 12%
 .far text:not(.title, .badge-text), .far .pin, .far .pin-mark, .far .value { display: none; }
 
 @media (max-width: 800px) { .columns { flex-direction: column; } .side { width: auto; max-height: 38%; border-right: 0; border-bottom: 1px solid var(--line); } .legend { margin-left: 0; } }
+
+.pictures { display: flex; flex-wrap: wrap; gap: 16px; padding: 12px; align-items: flex-start; }
+figure { margin: 0; flex: 1 1 260px; min-width: 0; max-width: 640px; }
+figcaption { margin-bottom: 6px; color: var(--quiet); } figcaption strong { color: var(--text); }
+/* Squares behind a picture show where it is transparent. */
+.pictures canvas { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); background: repeating-conic-gradient(light-dark(#fff, #3a3f46) 0 25%, light-dark(#dfe3e8, #2a2e34) 0 50%) 0 0 / 16px 16px; }

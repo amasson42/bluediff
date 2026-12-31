@@ -42,6 +42,8 @@ export async function readBlueprint(file: Blob): Promise<Model> {
   }
   const reply: Reply = JSON.parse(await inTurn(async () => runWorker(await file.arrayBuffer())));
   if ('error' in reply) throw new ReadError(reply.error.code, reply.error.message);
+  const { image } = reply.ok;
+  if (image) image.file = file.slice(image.offset, image.offset + image.size, image.kind.startsWith('image/') ? image.kind : '');
   return reply.ok;
 }
 

@@ -15,7 +15,7 @@ These files come from public projects and keep their own licenses. The number in
 | `5.3_GameplayLevelsDataTableBP`, `5.3_Sedan_TorqueCurve` | [ScrappyCocco/UETrafficGame](https://github.com/ScrappyCocco/UETrafficGame) | MIT, Copyright (c) 2023 Michele |
 | `5.3_Helm_BP`, `5.5_Helm_BP` | [MarcedForLife/UnrealBPInspect](https://github.com/MarcedForLife/UnrealBPInspect) | Apache-2.0 |
 | `5.3_W_MainHud` | [baghelsachin47/EndlessRunner](https://github.com/baghelsachin47/EndlessRunner) | Apache-2.0 |
-| `5.4_AC_Combat`, `5.4_CT_Damage`, `5.4_DA_Sword`, `5.4_DT_Weather`, `5.4_E_DamageType`, `5.4_MF_Weather`, `5.4_S_InventoryItem`, and the `_v1` of `5.4_DT_Weather`, `5.4_E_DamageType` and `5.4_S_InventoryItem` | [polygonvariable/open-rpg-template](https://github.com/polygonvariable/open-rpg-template) | MIT, Copyright (c) 2024 Ayush Paul Tirkey |
+| `5.4_AC_Combat`, `5.4_CT_Damage`, `5.4_DA_Sword`, `5.4_DT_Weather`, `5.4_E_DamageType`, `5.4_MF_Weather`, `5.4_S_InventoryItem`, `5.4_T_Skill`, `5.4_T_UVChecker`, and the `_v1` of `5.4_DT_Weather`, `5.4_E_DamageType`, `5.4_S_InventoryItem` and `5.4_T_UVChecker` | [polygonvariable/open-rpg-template](https://github.com/polygonvariable/open-rpg-template) | MIT, Copyright (c) 2024 Ayush Paul Tirkey |
 | `5.5_ST_GDM_Japanese`, `5.5_ST_GDM_Japanese_v1` | [000-aki-000/GameDebugMenu](https://github.com/000-aki-000/GameDebugMenu) | MIT, Copyright (c) 2020-2022 000-aki-000 |
 | `5.5_M_WindLeafSprite`, `5.5_M_WindLeafSprite_v1` | [momnus/WindField](https://github.com/momnus/WindField) | MIT, Copyright (c) 2026 Pavel Rybakov |
 | `5.6_DT_Maps` | [Genialmanos/NativeDeepRL](https://github.com/Genialmanos/NativeDeepRL) | MIT, Copyright (c) 2026 Génialmanos |

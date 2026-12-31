@@ -16,7 +16,26 @@ export interface Model {
   widgets?: Widget[];
   /** Everything that is best read as rows, besides what `blueprint` holds. */
   tables?: Table[];
+  image?: Image;
+  /** What people should know about this view, such as what it leaves out. */
+  notes?: string[];
   warnings: string[];
+}
+
+/** A picture that is in the file as it is. */
+export interface Image {
+  /** "Image" for what the artist imported, "Preview" for the small one of the editor. */
+  title: string;
+  /** The same in two versions when the picture did not change. */
+  id: string;
+  /** "image/png", "image/jpeg", or the raw pixels "bgra8" and "g8". */
+  kind: string;
+  offset: number;
+  size: number;
+  width: number;
+  height: number;
+  /** That part of the file. Not from the parser: added after reading. */
+  file?: Blob;
 }
 
 export interface Blueprint {

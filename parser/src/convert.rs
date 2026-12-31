@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{actor, data, material, names, table, widget};
+use crate::{actor, data, image, material, names, table, widget};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -48,13 +48,14 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
     let main = actor
         .or_else(|| find(&|o| is_blueprint_class(&o.class)))
         .or_else(|| find(&|o| material::is_material(&o.class) || table::rows(o).is_some()))
+        .or_else(|| find(&image::is_texture))
         .or_else(|| find(&|o| data::is_data(&src, o)))
         .ok_or_else(|| ReadError::new("not_supported", unsupported(&src)))?;
     if pkg.uses_unversioned_properties() || pkg.is_filter_editor_only() {
         return Err(ReadError::new("cooked", COOKED));
     }
 
-    let mut warnings = vec![];
+    let (mut warnings, mut notes) = (vec![], vec![]);
     let mut name = src.name(main.index);
     if !is_blueprint_class(&main.class) && actor.is_none() {
         // These files hold little else, so everything counts.
@@ -64,15 +65,19 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
     }
     let content = if actor.is_some() {
         name = actor::label(&src, main);
-        warnings.extend(src.unread());
+        notes.extend(src.unread());
         Content { tables: actor::tables(&src, main), ..Default::default() }
     } else if is_blueprint_class(&main.class) {
         let graphs = src.graphs(main, &mut warnings);
-        Content { graphs, blueprint: Some(src.blueprint(main)), widgets: widget::tree(&src, main, &mut warnings), tables: widget::tables(&src, main) }
+        Content { graphs, blueprint: Some(src.blueprint(main)), widgets: widget::tree(&src, main, &mut warnings), tables: widget::tables(&src, main), ..Default::default() }
     } else if table::rows(main).is_some() {
         Content { tables: table::tables(&src, main), ..Default::default() }
     } else if material::is_material(&main.class) {
         Content { graphs: material::graphs(&src, main), tables: material::tables(&src, main), ..Default::default() }
+    } else if image::is_texture(main) {
+        let picture = image::of(&src, main);
+        notes.extend(image::note(picture.as_ref()));
+        Content { tables: image::tables(&src, main, picture.as_ref()), image: picture, ..Default::default() }
     } else {
         Content { tables: data::tables(&src, main), ..Default::default() }
     };
@@ -90,6 +95,8 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         graphs: content.graphs,
         widgets: content.widgets,
         tables: content.tables,
+        image: content.image,
+        notes,
         warnings,
     })
 }
@@ -101,6 +108,7 @@ pub(crate) struct Content {
     pub graphs: Vec<Graph>,
     pub widgets: Vec<Widget>,
     pub tables: Vec<Table>,
+    pub image: Option<Image>,
 }
 
 fn unsupported(src: &Source) -> String {

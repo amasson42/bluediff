@@ -3,6 +3,7 @@
 mod actor;
 mod convert;
 mod data;
+mod image;
 mod material;
 pub mod model;
 mod names;

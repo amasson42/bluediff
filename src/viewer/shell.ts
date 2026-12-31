@@ -1,6 +1,7 @@
 // What the views of two and of three versions share: the frame with its lists, and small pieces to fill it.
 
 import type { GraphDiff, State, Who } from '../diff/diff';
+import type { Model } from '../model';
 import { Canvas } from './canvas';
 import { el } from './dom';
 import { WHO } from './draw';
@@ -108,6 +109,9 @@ export function createShell<T extends object>(options: ViewerOptions, notes: str
   }
   return shell;
 }
+
+/** What the parser says about the versions. Most often the same for all: then once is enough. */
+export const remarks = (...models: (Model | undefined)[]) => [...new Set(models.flatMap((m) => m?.notes ?? []))];
 
 /** A line of the list of changes. */
 export function line(mark: HTMLElement, state: string, action: () => void, ...text: (globalThis.Node | string)[]): HTMLElement {

@@ -440,6 +440,23 @@ test('shows data assets, structures, enumerations and curves', async ({ page }) 
   await expect(page.locator('tbody tr')).toHaveCount(35);
 });
 
+test('shows both pictures of a texture, and what is different', async ({ page }) => {
+  await open(page, '5.4_T_UVChecker_v1.uasset', '5.4_T_UVChecker.uasset');
+  await expect(page.locator('.note')).toHaveText('Only Unreal can read the picture in this file, so the small preview of the editor is shown.');
+  await expect(page.locator('figure')).toHaveCount(3);
+  await expect(page.locator('figcaption').first()).toHaveText('Before 256 × 256, preview');
+  await expect(page.locator('.difference figcaption')).toHaveText(/^Different \d+\.\d% of the picture$/);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.locator('tr.changed', { hasText: 'Picture' })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear' }).click();
+
+  // The same file twice: nothing changed, and the picture is still there to see.
+  await choose(page, '5.4_T_Skill.uasset', '5.4_T_Skill.uasset');
+  await expect(page.locator('.difference figcaption')).toHaveText('Different nothing to see');
+  const color = await page.locator('canvas').first().evaluate((c: HTMLCanvasElement) => [...c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data].reduce((a, b) => Math.max(a, b), 0));
+  expect(color).toBeGreaterThan(0);
+});
+
 test('lists in a cell, and an asset that is empty', async ({ page }) => {
   const asset = (value: string) => ({ ...load('5.4_DA_Sword'), tables: [{ title: 'Settings', columns: ['Name', 'Value'], rows: [{ id: 'Tags', cells: ['Tags', value] }] }] });
   await fakeModels(page, asset('Red\nGreen'), asset('Red\nBlue\nGreen'));

@@ -5,9 +5,10 @@ import { conflictsOf, type Conflict, type MergeChange, type MergeDiff, type Merg
 import { el } from './dom';
 import { WHO } from './draw';
 import { cut } from './layout';
-import { closeWidget, colored, createShell, drawRows, drawTree, goToWidget, graphName, heading, KINDS, line, shortPair, sign, table, WORDS, type ViewerOptions } from './shell';
+import { drawPictures, type Pictures } from './picture';
+import { closeWidget, colored, createShell, drawRows, drawTree, goToWidget, graphName, heading, KINDS, line, remarks, shortPair, sign, table, WORDS, type ViewerOptions } from './shell';
 
-type Target = Conflict['target'];
+type Target = Conflict['target'] | Pictures;
 const ABSENT = 'This graph does not exist in this version.';
 const REDO = 'Keep one version of the file, and redo the changes of the other in the Unreal editor.';
 
@@ -37,6 +38,9 @@ export function createMergeViewer(merge: MergeDiff, options: ViewerOptions = {})
     const changed = tree.items.filter((w) => w.who);
     others.unshift(item(tree, tree.title, String(tree.items.length), changed.length ? 'changed' : 'same', changed.length, whoOf(changed)));
   }
+  const images = [merge.ours.image, merge.base?.image, merge.theirs.image];
+  const pictures = images.some((i) => i) && { pictures: [`${WHO.ours} ${names.ours}`, 'Common ancestor', `${names.theirs} ${WHO.theirs}`].map((title, i) => ({ title, image: images[i] })) };
+  if (pictures) others.unshift(item(pictures, images.find((i) => i)!.title, '', images.every((i) => i?.id === images[0]?.id) ? 'same' : 'changed', 0));
   shell.fill(graphs, (g) => item(g, graphName(g), KINDS[g.kind], g.state, countChanges(g), g.who), others, !!(merge.theirs.blueprint ?? merge.ours.blueprint));
 
   function open(target: Target) {
@@ -50,7 +54,8 @@ export function createMergeViewer(merge: MergeDiff, options: ViewerOptions = {})
         return { ...w, name, type, about: w.who ? [w.who === 'conflict' ? '' : WORDS[w.state], words[w.who]].filter(Boolean).join(' · ') : '' };
       });
       shell.show(target, drawTree(target.title, rows, showWidget), treeChanges(target), 'tree');
-    } else shell.show(target, drawTable(target), [], 'table');
+    } else if ('pictures' in target) shell.show(target, drawPictures(target), [], 'table');
+    else shell.show(target, drawTable(target), [], 'table');
   }
 
   function showGraph() {
@@ -164,7 +169,8 @@ export function createMergeViewer(merge: MergeDiff, options: ViewerOptions = {})
   }
 
   // Open where there is something to choose, or else to see.
-  const start = conflicts[0]?.target ?? [graphs[0]?.who && graphs[0], tree?.items.some((w) => w.who) && tree, tables.find((t) => t.rows.some((r) => r.who)), graphs[0], tree, tables[0]].find((t) => !!t);
+  const pictureFirst = conflicts[0] && conflicts[0].target === tables[0] && pictures;
+  const start = pictureFirst || conflicts[0]?.target || [graphs[0]?.who && graphs[0], tree?.items.some((w) => w.who) && tree, tables.find((t) => t.rows.some((r) => r.who)), graphs[0], tree, pictures, tables[0]].find((t) => !!t);
   if (start) open(start);
   return host;
 }
@@ -192,15 +198,11 @@ function linkText(graph: MergeGraph, link: LinkDiff): string {
 }
 
 function notes({ names, base, ours, theirs, changed }: MergeDiff, conflicts: number): string[] {
-  const out: string[] = [];
-  const all = [[names.ours, ours], ['Common ancestor', base], [names.theirs, theirs]] as const;
-  const everywhere = (w: string) => all.every(([, model]) => !model || model.warnings.includes(w));
-  for (const [name, model] of all) {
+  const out = remarks(ours, base, theirs);
+  for (const [name, model] of [[names.ours, ours], ['Common ancestor', base], [names.theirs, theirs]] as const) {
     if (model?.newerThanSupported) out.push(`${name}: saved by a newer engine than Bluediff knows. Some parts may be missing.`);
-    out.push(...(model?.warnings ?? []).filter((w) => !everywhere(w)).map((w) => `${name}: ${w}`));
+    out.push(...(model?.warnings ?? []).map((w) => `${name}: ${w}`));
   }
-  // What is true of all versions is said once.
-  out.push(...ours.warnings.filter(everywhere));
   if (!base) out.push('There is no file for the common ancestor, so every difference is a conflict.');
   if (conflicts) out.push(`${conflicts === 1 ? 'One conflict' : `${conflicts} conflicts`}. ${REDO}`);
   else if (changed.ours && changed.theirs) out.push(`Both sides changed this file, but not the same things. ${REDO}`);
