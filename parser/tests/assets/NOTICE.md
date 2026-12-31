@@ -26,7 +26,7 @@ These files come from public projects and keep their own licenses. The number in
 | `5.6_MPC_Grass` | [tempo-sim/Tempo](https://github.com/tempo-sim/Tempo) | Apache-2.0 |
 | `5.7_WBP_FriendEntry` | [guillemalqueza/Multiplayer-Social-Framework-Sample](https://github.com/guillemalqueza/Multiplayer-Social-Framework-Sample) | MIT, Copyright (c) 2026 Guillem Alqueza Mayench |
 | `5.8_DT_Products` | [ONE-store/onesdk_unreal](https://github.com/ONE-store/onesdk_unreal) | Apache-2.0 |
-| `5.7_BS_Move` | [BxKangKi/UE5-V3DSimulator](https://github.com/BxKangKi/UE5-V3DSimulator) | MIT, Copyright (c) 2026 BxKangKi |
+| `5.7_BS_Move`, `5.8_CR_Humanoid_CtrlIK` | [BxKangKi/UE5-V3DSimulator](https://github.com/BxKangKi/UE5-V3DSimulator) | MIT, Copyright (c) 2026 BxKangKi |
 | `5.8_M_Decal`, `5.8_MF_Foliage` | [BxKangKi/ShaderLibrary](https://github.com/BxKangKi/ShaderLibrary) | MIT, Copyright (c) 2025 Kiyeon Kang |
 | `5.8_WBP_AnimTest` | [tera8m4/rust-uasset](https://github.com/tera8m4/rust-uasset) | MIT-0, Copyright 2025 tera8 |
 | `5.8_IMC_Default`, `5.8_IMC_Default_v1`, `5.8_PlayerStart`, `5.8_PlayerStart_v1`, `5.8_WBP_HomeScreen`, `_v1` to `_v3` | [JeongJongMun/EasySession](https://github.com/JeongJongMun/EasySession) | MIT, Copyright (c) 2026 Langerak |

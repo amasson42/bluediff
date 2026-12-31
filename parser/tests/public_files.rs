@@ -506,6 +506,19 @@ fn montages_and_blend_spaces() {
     assert_eq!(table(&m, "Samples").iter().map(|r| r[1]).collect::<Vec<_>>(), ["0", "200", "533", "800"]);
 }
 
+#[test]
+fn control_rigs() {
+    let m = load("5.8_CR_Humanoid_CtrlIK.uasset");
+    assert_eq!(m.graphs.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["Rig Forwards Solve", "Rig"]);
+    let solve = &m.graphs[0];
+    let start = solve.nodes.iter().find(|n| n.title == "Forwards Solve").unwrap();
+    let out = start.pins.iter().find(|p| p.output && p.r#type.category == "exec").unwrap();
+    // A link has the name of a node and the ID of a pin.
+    let next = solve.nodes.iter().find(|n| n.name == out.links[0].node).unwrap();
+    assert!(next.pins.iter().any(|p| p.id == out.links[0].pin && p.links[0].node == start.name));
+    assert!(m.notes.iter().any(|n| n.contains("hierarchy")));
+}
+
 /// Settings that the parser could not read would show as "<undecoded …>".
 #[test]
 fn every_value_is_read() {

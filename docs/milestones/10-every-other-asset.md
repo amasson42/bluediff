@@ -9,7 +9,7 @@
 - [x] Behavior trees and environment queries: graph, with decorators, services, tests and the settings of each task
 - [x] State trees: the states, with their tasks, conditions and transitions
 - [x] Animation montages, blend spaces and other compositions: sections, segments, notifies, axes and samples
-- [ ] Control rigs: graph
+- [x] Control rigs: graphs and functions, with the value of each pin
 - [ ] Niagara effects: emitters, modules and graphs
 - [ ] PCG graphs
 - [ ] MetaSounds: graph
@@ -22,4 +22,5 @@
 - The file of an actor has a name made of random letters, and the list of files of the forge shows only that. The label of the actor appears when its graph is opened.
 - A folder of the Outliner is a file of its own. An actor only has the ID of its folder.
 - The shape of a landscape is not compared.
+- The hierarchy of a control rig (bones, controls, nulls) is in a format that changes with each engine. It is not compared, and the page says so.
 - Unreal packs most pictures in a way that only its own code can read: the open decoder that exists has an unclear license. Then the preview of the editor is shown, 256 pixels wide at most. When the picture is a PNG or a JPEG stored as it is, it is shown in full.

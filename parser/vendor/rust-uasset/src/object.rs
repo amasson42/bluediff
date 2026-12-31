@@ -183,6 +183,16 @@ pub fn read_object(pkg: &Package, export_index: usize) -> Object {
             Err(err) => obj.errors.push(format!("import data json: {err}")),
         }
     }
+    if class == "RigVMLink" {
+        // URigVMLink::Serialize: the two ends, instead of properties.
+        let mut t = r.clone();
+        if let (Ok(source), Ok(target)) = (t.fstring(), t.fstring()) {
+            if t.pos() == end {
+                obj.properties = vec![Property::new("SourcePinPath", Value::Str(source)), Property::new("TargetPinPath", Value::Str(target))];
+                return obj;
+            }
+        }
+    }
     if serializes_props {
         let res = (|| -> Result<Vec<Property>> {
             if pkg.ue5() >= ue5::PROPERTY_TAG_EXTENSION_AND_OVERRIDABLE_SERIALIZATION {

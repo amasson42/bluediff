@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{actor, anim, data, editor_graph, image, material, names, state_tree, table, widget};
+use crate::{actor, anim, data, editor_graph, image, material, names, rig, state_tree, table, widget};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -70,7 +70,8 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         notes.extend(src.unread());
         Content { tables: actor::tables(&src, main), ..Default::default() }
     } else if is_blueprint_class(&main.class) {
-        let graphs = src.graphs(main, &mut warnings);
+        let graphs = if rig::is_rig(&src) { rig::graphs(&src) } else { src.graphs(main, &mut warnings) };
+        notes.extend(rig::note(&src));
         Content { graphs, blueprint: Some(src.blueprint(main)), widgets: widget::tree(&src, main, &mut warnings), tables: widget::tables(&src, main), ..Default::default() }
     } else if table::rows(main).is_some() {
         Content { tables: table::tables(&src, main), ..Default::default() }

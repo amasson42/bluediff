@@ -120,7 +120,7 @@ function headerKind({ node, shape }: NodeBox): string {
     return /_Root$/.test(node.class) ? 'entry' : /Task$/.test(node.class) ? 'event' : /_Composite|_Option$/.test(node.class) ? 'flow' : 'call';
   }
   if (/Event|InputAction|InputKey/.test(node.class)) return 'event';
-  if (/FunctionEntry|FunctionResult|Tunnel/.test(node.class)) return 'entry';
+  if (/FunctionEntry|FunctionResult|FunctionReturn|Tunnel/.test(node.class)) return 'entry';
   if (node.pins.some((p) => p.type.category === 'exec')) return /Call|VariableSet/.test(node.class) ? 'call' : 'flow';
   return 'pure';
 }

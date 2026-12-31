@@ -78,6 +78,7 @@ The parser stays at a fixed version. It passed its first test on 74 public Bluep
 | Actors of a level that are saved in a file each | Table diff | Milestone 10 |
 | Textures | Before and after image | Milestone 10 |
 | Animation montages and composites, blend spaces | Tables: sections, segments, notifies, axes, samples | Milestone 10 |
+| Control rigs | Graphs, from the form that the engine runs: the one of the editor can be saved without its pins | Milestone 10 |
 | State trees | Tree of states. Tasks, conditions and transitions are under their state, with where their inputs come from | Milestone 10 |
 | Behavior trees, environment queries | Graph from top to bottom. Decorators, services and tests are rows of their node | Milestone 10 |
 | Maps and anything else | See the [list](milestones/10-every-other-asset.md) | Milestone 10 |
