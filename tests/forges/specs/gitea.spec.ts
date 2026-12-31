@@ -81,7 +81,7 @@ for (const r of [game, lfs]) {
     test('a data table, a data asset, a string table, an actor, a map, a texture, a UI widget, and a kind that is not supported', async ({ page }) => {
       await page.goto(`${r.repo}/commit/${r.commits.mesh}`);
       await expect((await openGraph(page, 'Content/DT_Difficulty.uasset')).locator('tr.removed')).toContainText('Vanilla Difficulty');
-      await expect((await openGraph(page, 'Content/DA_UI.uasset')).locator('tr.added')).toHaveCount(4);
+      await expect((await openGraph(page, 'Content/DA_UI.uasset')).locator('tr.moved')).toHaveCount(1);
       await expect((await openGraph(page, 'Content/ST_Menu.uasset')).locator('tr.added')).toContainText('お気に入り');
       await expect((await openGraph(page, 'Content/__ExternalActors__/Map/0/AB/0Q1ZK3VXJ5.uasset')).locator('tr.changed')).toContainText('Z=95.0');
       await expect((await openGraph(page, 'Content/Stage.umap')).locator('.widget.added')).toHaveCount(1);
@@ -312,7 +312,7 @@ test.describe('when something fails, the page keeps working and says why', () =>
     await page.unroute('**/media/**');
     const box = await openGraph(page, name);
     await expect(box.locator('.node.added')).toHaveCount(3);
-    await expect(file(page, name).getByRole('status')).toHaveCount(0);
+    await expect(file(page, name).locator('.bluediff-holder > [role=status]')).toHaveCount(0);
   });
 
   test('download blocked', async ({ page }) => {

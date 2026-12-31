@@ -5,6 +5,7 @@ import type { Model } from '../model';
 import { Canvas } from './canvas';
 import { el } from './dom';
 import { WHO } from './draw';
+import { find, type places } from './find';
 import { colorOf, cut, shortValue } from './layout';
 import css from './viewer.css?inline';
 
@@ -27,7 +28,8 @@ export const KINDS: Record<GraphDiff['kind'], string> = {
 };
 /** Rows that did not change are shown in parts: a table can have thousands. */
 const ROWS = 200;
-
+/** What a search shows at first. */
+const HITS = 100;
 
 export function sign(state: State, who?: Who, word = WORDS[state]): HTMLElement {
   const element = el('span', { className: `sign ${state} ${who ? `by-${who}` : ''}` }, who ? WHO[who] : SIGNS[state]);
@@ -68,7 +70,22 @@ function linkButton(address: () => string): HTMLElement {
   return link;
 }
 
-export function createShell<T extends object>(options: ViewerOptions, notes: string[], modeNames: [string, string][], legend: [HTMLElement, string][], on: { mode(): void; node(id: string | undefined): void; open(target: T): void; link?: () => string }) {
+export interface Events<T> {
+  mode(): void;
+  node(id: string | undefined): void;
+  open(target: T): void;
+  link?: () => string;
+  /** What is open, and the node or item that is selected in it. */
+  place(): { target?: T; id?: string };
+  /** Selects a node, an item or a row of what is open. */
+  goTo(id: string): void;
+  /** The changes to go through in a graph or a tree. `[undefined]` when it is one place as a whole. */
+  steps(target: T): (string | undefined)[];
+  /** Everything that a search looks at. Asked at the first one. */
+  places(): ReturnType<typeof places<T>>;
+}
+
+export function createShell<T extends object>(options: ViewerOptions, notes: string[], modeNames: [string, string][], legend: [HTMLElement, string][], on: Events<T>) {
   const host = el('div', { className: 'bluediff' });
   if (options.theme) host.style.colorScheme = options.theme;
   const root = host.attachShadow({ mode: 'open' });
@@ -98,10 +115,19 @@ export function createShell<T extends object>(options: ViewerOptions, notes: str
     zoomButton('+', 'Zoom in', () => canvas.zoomBy(1.25)),
     zoomButton('Fit', 'Show the whole graph', () => canvas.fit()));
   const legendLine = el('p', { className: 'legend' }, ...legend.map(([mark, text]) => el('span', {}, mark, text)));
-  root.append(...[options.note, ...notes].filter((text) => !!text).map((text) => el('p', { className: 'note' }, text!)),
-    el('div', { className: 'toolbar' }, modes, zoom, ...(on.link ? [linkButton(on.link)] : []), legendLine), el('div', { className: 'columns' }, el('div', { className: 'side' }, lists, changes), main));
 
-  const shell = { host, canvas, main, details, lists, mode: modeNames[0]?.[0], item, fill, show };
+  const position = el('span', { title: 'Place in all the changes of this file. Nodes that only moved do not count.' });
+  position.setAttribute('role', 'status');
+  const [previous, next] = [zoomButton('↑ Previous', 'Previous change', () => step(-1)), zoomButton('Next ↓', 'Next change', () => step(1))];
+  const stepper = el('div', { className: 'group steps', hidden: true }, previous, next, position);
+
+  const query = el('input', { type: 'search', className: 'find', placeholder: 'Find a node, a value…', spellcheck: false });
+  query.setAttribute('aria-label', 'Find in this file');
+  const hits = el('div', { className: 'hits', hidden: true });
+  root.append(...[options.note, ...notes].filter((text) => !!text).map((text) => el('p', { className: 'note' }, text!)),
+    el('div', { className: 'toolbar' }, stepper, modes, zoom, ...(on.link ? [linkButton(on.link)] : []), legendLine), el('div', { className: 'columns' }, el('div', { className: 'side' }, query, hits, lists, changes), main));
+
+  const shell = { host, canvas, main, details, lists, mode: modeNames[0]?.[0], item, fill, show, showPosition };
   const setMode = (value: string | undefined) => {
     shell.mode = value;
     for (const button of modes.children) button.setAttribute('aria-pressed', String((button as HTMLElement).dataset.mode === value));
@@ -126,7 +152,80 @@ export function createShell<T extends object>(options: ViewerOptions, notes: str
     else lists.append(...same.map(graphItem));
     if (!graphs.length && blueprint) lists.append(el('p', { className: 'quiet' }, 'This Blueprint has no graph.'));
     if (others.length) lists.append(el('h2', {}, blueprint ? 'Blueprint' : 'Values'), ...others);
+    query.hidden = !items.length;
+    order = [...lists.querySelectorAll('.item')].map((button) => items.find((i) => i.button === button)!.target);
+    steps = order.flatMap((target, at) => on.steps(target).map((id) => ({ target, at, id })));
+    stepper.hidden = steps.length < 2;
   }
+
+  /** What the list on the left shows, from top to bottom, and the changes in it. */
+  let order: T[] = [];
+  let steps: { target: T; at: number; id?: string }[] = [];
+  /** The number of the change that is shown. Between two of them, a number and a half. */
+  function here(): number {
+    const { target, id } = on.place();
+    const exact = steps.findIndex((s) => s.target === target && s.id === id);
+    if (exact >= 0) return exact;
+    const at = target ? order.indexOf(target) : 0;
+    const following = steps.findIndex((s) => s.at >= at);
+    return (following < 0 ? steps.length : following) - 0.5;
+  }
+  function step(way: 1 | -1) {
+    const to = steps[way > 0 ? Math.floor(here()) + 1 : Math.ceil(here()) - 1];
+    if (!to) return;
+    if (on.place().target !== to.target) on.open(to.target);
+    if (to.id !== undefined) on.goTo(to.id);
+    showPosition();
+  }
+  function showPosition() {
+    const at = here();
+    position.textContent = `${Number.isInteger(at) ? at + 1 : '–'} of ${steps.length}`;
+    previous!.disabled = at <= 0;
+    next!.disabled = at >= steps.length - 1;
+  }
+
+  let all: ReturnType<typeof on.places> | undefined;
+  function search() {
+    const text = query.value.trim();
+    hits.hidden = !text;
+    lists.hidden = changes.hidden = !!text;
+    if (!text) return void hits.replaceChildren();
+    const found = find((all ??= on.places()), text);
+    const button = ({ target, id, name, where, text }: (typeof found)[number]) => {
+      const hit = el('button', { type: 'button', className: 'change hit' }, el('span', {}, el('strong', {}, cut(name, 60)), ...(text ? [around(text, query.value)] : []), el('span', { className: 'where' }, `in ${where}`)));
+      hit.onclick = () => {
+        for (const other of hits.querySelectorAll('.hit')) other.setAttribute('aria-current', String(other === hit));
+        // A second click on the same one must not close its details.
+        if (on.place().target !== target) on.open(target);
+        on.goTo(id);
+        showPosition();
+      };
+      return hit;
+    };
+    const count = el('p', { className: 'quiet' }, found.length ? `${found.length} found` : 'Nothing found in this file.');
+    count.setAttribute('role', 'status');
+    hits.replaceChildren(count, ...found.slice(0, HITS).map(button));
+    if (found.length > HITS) {
+      const more = el('button', { type: 'button', className: 'up' }, `Show ${found.length - HITS} more`);
+      more.onclick = () => more.replaceWith(...found.slice(HITS).map(button));
+      hits.append(more);
+    }
+  }
+  query.addEventListener('input', search);
+  // Outside of the viewer, nobody can see that a text is being written: the page would take its letters for shortcuts.
+  for (const event of ['keydown', 'keypress', 'keyup'] as const) query.addEventListener(event, (e) => {
+    e.stopPropagation();
+    if (event !== 'keydown') return;
+    if (e.key === 'Escape' && query.value) (query.value = ''), search();
+    else if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      const list = [...hits.querySelectorAll<HTMLElement>('.hit')];
+      const now = list.findIndex((h) => h.getAttribute('aria-current') === 'true');
+      const hit = list[(now + (e.shiftKey ? list.length - 1 : 1) + (now < 0 && e.shiftKey ? 1 : 0)) % list.length];
+      hit?.click();
+      hit?.scrollIntoView({ block: 'nearest' });
+    }
+  });
 
   /** Puts something in the main part. Only graphs have a zoom. */
   function show(target: T, content: HTMLElement, list: HTMLElement[], kind: 'graph' | 'tree' | 'table') {
@@ -138,8 +237,17 @@ export function createShell<T extends object>(options: ViewerOptions, notes: str
     zoom.hidden = !isGraph;
     legendLine.hidden = !isGraph || !legend.length;
     main.replaceChildren(content, ...(kind === 'table' ? [] : [details]));
+    showPosition();
   }
   return shell;
+}
+
+/** The part of a text where something was found. The spaces may be different. */
+function around(text: string, wanted: string): string {
+  const pattern = [...wanted.replace(/[ _]+/g, '')].map((c) => c.replace(/[\\^$.*+?()[\]{}|/]/, '\\$&')).join('[ _]*');
+  const at = Math.max(text.search(new RegExp(pattern, 'iu')), 0);
+  const start = at < 40 ? 0 : at - 20;
+  return `${start ? '…' : ''}${cut(text.slice(start).replaceAll('\n', ' '), 90)}`;
 }
 
 /** What the parser says about the versions. Most often the same for all: then once is enough. */
@@ -181,11 +289,16 @@ export function table(titles: (string | HTMLElement)[], rows: HTMLElement[]): HT
   return el('table', {}, el('thead', {}, el('tr', {}, ...titles.map((t) => (typeof t === 'string' ? el('th', {}, t) : t)))), el('tbody', {}, ...rows));
 }
 
-/** A whole table. Its changed rows must come first: they are always in the first part. */
-export function drawRows<R extends { state: State }>(title: string, heads: HTMLElement[], rows: R[], draw: (row: R) => HTMLElement): HTMLElement {
-  let shown = Math.max(ROWS, rows.filter((r) => r.state !== 'same').length);
+/** A whole table, with its curves. Its changed rows must come first: they are always in the first part, and so is the row that was looked for. */
+export function drawRows<R extends { id: string; state: State }>(title: string, heads: HTMLElement[], rows: R[], drawRow: (row: R) => HTMLElement, curves: HTMLElement[], wanted?: string): HTMLElement {
+  const draw = (row: R) => {
+    const element = drawRow(row);
+    element.classList.toggle('found', row.id === wanted);
+    return element;
+  };
+  let shown = Math.max(ROWS, rows.filter((r) => r.state !== 'same').length, rows.findIndex((r) => r.id === wanted) + 1);
   const content = table(['', ...heads], rows.slice(0, shown).map(draw));
-  const out = el('div', { className: 'table' }, el('h2', {}, title), content);
+  const out = el('div', { className: 'table' }, el('h2', {}, title), ...curves, content);
   if (rows.length > shown) {
     const more = el('button', { type: 'button', className: 'more-rows' });
     const label = () => (more.textContent = `Show more rows (${rows.length - shown} left)`);
@@ -225,6 +338,8 @@ export function drawTree(title: string, items: TreeRow[], onSelect: (id: string 
   });
   return el('div', { className: 'tree' }, el('h2', {}, title), ...rows);
 }
+
+export const goToRow = (main: HTMLElement) => main.querySelector('tr.found')?.scrollIntoView({ block: 'nearest' });
 
 /** Selects a widget in the tree and brings it into view. */
 export function goToWidget(main: HTMLElement, id: string) {

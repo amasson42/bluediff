@@ -1,6 +1,7 @@
 // Conflicts that are known because they are made here, on real Blueprints, and one from three real versions of a file.
 
 import { expect, test } from '@playwright/test';
+import { renumber } from '../../src/diff/lists';
 import { diffModels } from '../../src/diff/diff';
 import { conflictsOf, mergeModels, type MergeDiff } from '../../src/diff/merge';
 import type { Graph, Model, Node, Pin } from '../../src/model';
@@ -285,6 +286,8 @@ test('real changes: one side alone, both the same, and the sides swapped', () =>
   for (const [before, after] of pairs) {
     const [base, now] = [() => load(before), () => load(after)];
     const two = diffModels(base(), now());
+    // An item that moved in a list is removed and added here: each side may also have changed it.
+    two.tables = diffModels({ ...base(), tables: base().tables?.map((t) => renumber(t, now().tables?.find((x) => x.title === t.title))) }, now(), true).tables;
     const expected = [
       ...two.graphs.flatMap((g) => g.nodes.filter((n) => n.state !== 'same').map((n) => `${n.state} ${(n.before ?? n.after)!.title}`)),
       ...two.graphs.flatMap((g) => g.links.filter((l) => l.state !== 'same').map((l) => `link ${l.state} ${l.from.pin.name}`)),

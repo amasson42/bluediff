@@ -20,6 +20,7 @@ function changes(before: Model, after: Model): string[] {
   const rows = diffModels(before, after).tables.find((t) => t.title === 'Settings')!.rows;
   return rows.filter((r) => r.state !== 'same').map(({ state, cells: [name, value] }) => {
     expect(state !== 'changed' || name!.before === name!.after).toBe(true);
+    if (state === 'moved') return `moved ${name!.before} → ${name!.after}: ${value!.after!.replaceAll('\n', ', ')}`;
     return `${state} ${name!.after ?? name!.before}: ${[value!.before, value!.after].filter((v) => v !== undefined).join(' → ')}`;
   });
 }
@@ -38,8 +39,20 @@ test('a changed item is found again after others moved it', () => {
   expect(changes(asset([axe, bow]), asset([cup, axe, item('Bow', '7')])).filter((l) => !l.startsWith('added Items[0]'))).toEqual(['changed Items[2].Cost: 1 → 7']);
   // With nothing in common, the item in the same place.
   expect(changes(asset([{ Name: 'a' }, axe]), asset([{ Name: 'b' }, axe]))).toEqual(['changed Items[0].Name: a → b']);
-  // An item that goes to another place is shown in both.
-  expect(names(changes(asset([axe, bow, cup]), asset([bow, cup, axe])))).toEqual(['added Items[2]', 'removed Items[0]']);
+});
+
+test('an item in another place is one change, and the others did not move', () => {
+  expect(changes(asset([axe, bow, cup]), asset([bow, cup, axe]))).toEqual(['moved Items[0] → Items[2]: Name: Axe, Cost: 1, Weight: 5, Rare: false']);
+  expect(names(changes(asset([axe, bow]), asset([bow, axe])))).toHaveLength(1);
+  // The items look like each other, and each one is still there.
+  expect(changes(asset([axe, bow, cup]), asset([cup, bow, axe])).map((l) => l.split(':')[0])).toEqual(['moved Items[2] → Items[0]', 'moved Items[0] → Items[2]']);
+  // Others changed or are new.
+  expect(changes(asset([axe, bow, cup]), asset([item('Bow', '7'), item('Dog'), cup, axe])).map((l) => l.split(/[:.]/)[0])).toEqual(expect.arrayContaining(['changed Items[0]', 'moved Items[0] → Items[3]']));
+  // A list of plain values, and one inside an item.
+  const tags = (...all: string[]) => asset([{ ...axe, ...Object.fromEntries(all.map((t, i) => [`Tags[${i}]`, t])) }]);
+  expect(changes(tags('a', 'b', 'c'), tags('c', 'a', 'b'))).toEqual(['moved Items[0].Tags[2] → Items[0].Tags[0]: c']);
+  // The same item twice, then once: not a move.
+  expect(names(changes(asset([axe, bow, axe]), asset([axe, bow])))).toEqual(['removed Items[2]']);
 });
 
 test('lists inside items, and keys of maps', () => {

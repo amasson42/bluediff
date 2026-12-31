@@ -109,6 +109,7 @@ The parser gives the viewer a model that does not depend on the engine version:
 - **Blueprint:** parent class, variables, components, class defaults. Other assets do not have it.
 - **Widget:** ID, name, class, parent, settings of its place in the parent, own settings.
 - **Picture:** its place in the file, format and size. The page has the file, and the browser decodes it.
+- **Curve:** its keys, as points to draw. The table with the same keys says it in words.
 - **Table:** columns and rows. Used for data tables, material parameters, widget bindings and animations, and for all that is in a data asset, a structure, an enumeration, a curve or a string table.
 
 Rules:
@@ -136,7 +137,7 @@ Rules:
 - Match widgets by ID, or by name when an engine does not store IDs. When one widget moves, only that one is marked, not those after it.
 - Match table rows by name, and columns by name. A new column is one change, not one for each row. Another order of the columns is not a change.
 - Match the fields of a structure by ID, the values of an enumeration by internal name, and the texts of a string table by key.
-- Match the items of a list by what they contain, not by their number. Two items that are the same count more than two that are close. An item that moved is shown as removed and added. For a conflict, the items of each side are matched with those of the common ancestor.
+- Match the items of a list by what they contain, not by their number. Two items that are the same count more than two that are close. An item that is the same in another place is one change, "Items[1] → Items[5]", and the items around it did not move. For a conflict, an item that moved is removed and added, and the items of each side are matched with those of the common ancestor.
 - A change in a nested graph marks each node that leads to it.
 
 ### Two sides and their common ancestor
@@ -165,6 +166,9 @@ The value of a structure is one setting on a node, and one cell in a data table.
 - State machines are drawn like in the editor: a transition is a round button between two states. A double click on a node opens the graph inside it, and a button leads back.
 - UI widgets are a list with one line each, indented like the tree in the editor. A click shows the settings of the widget, changed ones first.
 - Pictures are next to each other, then the new one in grey with the changed pixels in red. They are drawn on a canvas, since a page can forbid pictures that do not come from its own address.
+- Curves are drawn above the table of their keys, with both versions on the same axes, and those that changed first. The parser gives the two points that bend each part of a curve, so the browser draws the same line as the engine.
+- "Next" and "Previous" go through the changes of the whole file, in the order of the lists on the left. In a conflict, the conflicts of each graph come first.
+- The search looks in everything that the viewer can show, in both versions. Spaces and capitals do not count, so "set actor" finds `K2_SetActorLocation`. What is written there never reaches the forge's page, which could take the letters for its own shortcuts.
 - Changed rows of a table come first. The others are shown 200 at first, then on demand.
 - Read-only: zoom and pan work; moving, linking, deleting and pasting do not.
 - Unknown node types still appear, with their pins and a title made from their class name.

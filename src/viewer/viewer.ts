@@ -4,10 +4,12 @@ import { pinName, sameValue, type Change, type GraphDiff, type LinkDiff, type Mo
 import { countChanges, countItems, countRows, graphName, isChanged } from '../diff/summary';
 import type { TreeDiff, TreeItem } from '../diff/tree';
 import type { Entry, Model } from '../model';
+import { drawCurves } from './curves';
 import { el } from './dom';
+import { places } from './find';
 import { cut } from './layout';
 import { drawPictures, type Pictures } from './picture';
-import { closeWidget, colored, createShell, drawRows, drawTree, goToWidget, heading, KINDS, line, remarks, short, shortPair, sign, table, WORDS, type ViewerOptions } from './shell';
+import { closeWidget, colored, createShell, drawRows, drawTree, goToRow, goToWidget, heading, KINDS, line, remarks, short, shortPair, sign, table, WORDS, type ViewerOptions } from './shell';
 
 export type { ViewerOptions };
 
@@ -26,7 +28,11 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
 
   const shell = createShell<Target>(options, [...lost, ...notes(diff)], diff.single ? [] : [['split', 'Side by side'], ['single', 'Single graph']],
     diff.single ? [] : (['added', 'removed', 'changed', 'moved'] as const).map((s) => [sign(s), WORDS[s]]),
-    { mode: showGraph, node: showDetails, open, link: link && all.length ? () => link(keyOf(current ?? all[0]!), selected) : undefined });
+    {
+      mode: showGraph, node: showDetails, open, goTo: select, steps, link: link && all.length ? () => link(keyOf(current ?? all[0]!), selected) : undefined,
+      place: () => ({ target: current, id: selected }),
+      places: () => places<Target>(diff.graphs, diff.tree, diff.tables),
+    });
   const { host, canvas, main, details, item } = shell;
 
   const graphItem = (g: GraphDiff) => item(g, graphName(g), KINDS[g.kind], g.state, countChanges(g));
@@ -42,6 +48,27 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
   if (pictures) others.unshift(item(pictures, now?.title ?? old!.title, '', sameImage ? 'same' : 'changed', sameImage ? 0 : 1));
   shell.fill(diff.graphs, graphItem, others, !!(diff.after ?? diff.before)!.blueprint);
 
+  /** The nodes and items to look at, one after the other. A table or a picture is seen at once. */
+  function steps(target: Target): (string | undefined)[] {
+    if (diff.single) return [];
+    const whole = (changed: unknown) => (changed ? [undefined] : []);
+    if ('pictures' in target) return whole(!sameImage);
+    if ('rows' in target) return whole(countRows(target));
+    const [list, changed]: [{ id: string; state: State }[], unknown] = 'nodes' in target ? [target.nodes, target.state !== 'same'] : [target.items, countItems(target)];
+    const ids = list.filter((x) => x.state !== 'same' && x.state !== 'moved').map((x) => x.id);
+    return ids.length ? ids : whole(changed);
+  }
+
+  function select(id: string) {
+    if (!current || 'pictures' in current) return;
+    if ('nodes' in current) goTo(id);
+    else if ('items' in current) selected === id || goToWidget(main, id);
+    else {
+      shell.show(current, drawTable(current, diff, id), [], 'table');
+      goToRow(main);
+    }
+  }
+
   function open(target: Target) {
     current = target;
     selected = undefined;
@@ -56,7 +83,7 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
       });
       shell.show(target, drawTree(target.title, rows, (id) => showWidget(target.items.find((w) => w.id === id))), treeChanges(target), 'tree');
     } else if ('pictures' in target) shell.show(target, drawPictures(target), [], 'table');
-    else shell.show(target, drawTable(target), [], 'table');
+    else shell.show(target, drawTable(target, diff), [], 'table');
   }
 
   function showGraph() {
@@ -123,6 +150,7 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
 
   function showWidget(w: TreeItem | undefined) {
     selected = w?.id;
+    shell.showPosition();
     details.hidden = !w;
     if (!w) return;
     const now = (w.after ?? w.before)!;
@@ -158,6 +186,7 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
     const node = graph?.nodes.find((n) => n.id === id);
     details.hidden = !node;
     selected = node?.id;
+    shell.showPosition();
     if (!graph || !node) return;
     const now = (node.after ?? node.before)!;
     const parts: HTMLElement[] = [heading(sign(node.state), now.title, () => (canvas.select(undefined), showDetails(undefined)))];
@@ -245,12 +274,13 @@ function settingsTable(before: Entry[] | undefined, after: Entry[] | undefined, 
   return [table(['Setting', 'Value'], [...rows.filter((r) => r.state !== 'same'), ...rows.filter((r) => r.state === 'same')].map((r) => r.row))];
 }
 
-function drawTable(t: TableDiff): HTMLElement {
+/** `wanted` is a row to show, that a search found. */
+function drawTable(t: TableDiff, { single, before: old, after: now }: ModelDiff, wanted?: string): HTMLElement {
   const cell = (row: State, column: State, before: string | undefined, after: string | undefined) => {
     const box = el('div', { className: 'cell' });
     // In a table whose columns changed, a cell can be new in a row that is not.
-    const state = row === 'same' || row === 'changed' ? column : 'same';
-    if (row !== 'changed' || state !== 'same' || sameValue(before) === sameValue(after)) box.append(...colored(after ?? before ?? ''));
+    const state = row === 'same' || row === 'changed' || row === 'moved' ? column : 'same';
+    if ((row !== 'changed' && row !== 'moved') || state !== 'same' || sameValue(before) === sameValue(after)) box.append(...colored(after ?? before ?? ''));
     else {
       // Long lists of settings: only the lines that are different.
       const [b, a] = [(before ?? '').split('\n'), (after ?? '').split('\n')];
@@ -267,5 +297,6 @@ function drawTable(t: TableDiff): HTMLElement {
     el('tr', { className: state }, el('td', {}, sign(state)), ...cells.map((c, i) => cell(state, t.columns[i]!.state, c.before, c.after)));
   const heads = t.columns.map((c) => el('th', { className: c.state }, c.state === 'same' ? '' : sign(c.state), c.name));
 
-  return drawRows(t.title, heads, t.rows, row);
+  const curves = drawCurves(t.title, single ? [{ model: now ?? old, title: '', className: 'same' }] : [{ model: old, title: 'Before', className: 'removed' }, { model: now, title: 'After', className: 'added' }]);
+  return drawRows(t.title, heads, t.rows, row, curves, wanted);
 }

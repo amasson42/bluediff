@@ -96,7 +96,8 @@ export interface ColumnDiff {
 
 export interface RowDiff {
   id: string;
-  state: 'added' | 'removed' | 'changed' | 'same';
+  /** `moved`: an item of a list that is the same in another place. Its first cell has both places. */
+  state: State;
   cells: { before?: string; after?: string }[];
 }
 
@@ -371,7 +372,7 @@ function linksOf(graph: Graph | undefined, pinId: (pin: Pin) => string): Map<str
 }
 
 function tables(before: Model | undefined, after: Model, single: boolean, numbered: boolean): TableDiff[] {
-  const own = pair(tableMap(before), tableMap(after)).map(([, b, a]) => diffTable(b && !numbered ? renumber(b, a) : b, a, single));
+  const own = pair(tableMap(before), tableMap(after)).map(([, b, a]) => diffTable(b && !numbered ? renumber(b, a, true) : b, a, single));
   const b = before?.blueprint;
   const a = after.blueprint;
   const text = (list: Entry[]) => list.map((e) => `${e.name} = ${e.value}`);
@@ -398,7 +399,32 @@ function diffTable(before: Table | undefined, after: Table | undefined, single: 
   const byRow = (t: Table | undefined, side: 1 | 2) => new Map((t?.rows ?? []).map((r) => [r.id, columns.map((c) => (c[side] === undefined ? undefined : r.cells[c[side]]))]));
   const out = table((after ?? before)!.title, columns.map((c) => c[0]), byRow(before, 1), byRow(after, 2), single, (i) => columns[i]![1] !== undefined && columns[i]![2] !== undefined);
   if (before && after) out.columns.forEach((c, i) => (c.state = columns[i]![1] === undefined ? 'added' : columns[i]![2] === undefined ? 'removed' : 'same'));
+  if (out.columns.map((c) => c.name).join() === 'Name,Value') out.rows = joinMoved(out.rows);
   return out;
+}
+
+/** One row for an item that moved, with a line for each of its settings. The settings of a list have the number of the item in their name. */
+function joinMoved(rows: RowDiff[]): RowDiff[] {
+  const items = new Map<string, RowDiff>();
+  return rows.flatMap((row) => {
+    const [{ before: old, after: now }, value] = row.cells as [RowDiff['cells'][number], RowDiff['cells'][number]];
+    if (row.state !== 'changed' || old === undefined || now === undefined || old === now) return [row];
+    let same = 0;
+    while (same < Math.min(old.length, now.length) && old.at(-1 - same) === now.at(-1 - same)) same++;
+    // "Items[10].Cost" and "Items[20].Cost": the item ends at the first bracket that both have.
+    const end = now.slice(now.length - same);
+    const rest = end.slice(end.indexOf(']') + 1);
+    const [from, to] = [old, now].map((name) => name.slice(0, name.length - rest.length)) as [string, string];
+    const line = rest ? `${rest.replace(/^\./, '')}: ${value.after}` : value.after;
+    const item = items.get(`${from} ${to}`);
+    if (item) {
+      item.cells[1] = { before: `${item.cells[1]!.before}\n${line}`, after: `${item.cells[1]!.after}\n${line}` };
+      return [];
+    }
+    const added: RowDiff = { id: row.id, state: 'moved', cells: [{ before: from, after: to }, { before: line, after: line }] };
+    items.set(`${from} ${to}`, added);
+    return [added];
+  });
 }
 
 const entriesWithId = (list: Entry[] | undefined) => list?.map((e) => ({ ...e, id: e.name }));

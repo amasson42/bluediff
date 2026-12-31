@@ -2,12 +2,14 @@
 
 import { pinName, sameValue, type LinkDiff, type State } from '../diff/diff';
 import { conflictsOf, type Conflict, type MergeChange, type MergeDiff, type MergeGraph, type MergeNode, type MergeRow, type MergeTable, type MergeTree, type Who } from '../diff/merge';
+import { drawCurves } from './curves';
 import { el } from './dom';
 import { WHO } from './draw';
 import { graphName } from '../diff/summary';
+import { places } from './find';
 import { cut } from './layout';
 import { drawPictures, type Pictures } from './picture';
-import { closeWidget, colored, createShell, drawRows, drawTree, goToWidget, heading, KINDS, line, remarks, shortPair, sign, table, WORDS, type ViewerOptions } from './shell';
+import { closeWidget, colored, createShell, drawRows, drawTree, goToRow, goToWidget, heading, KINDS, line, remarks, shortPair, sign, table, WORDS, type ViewerOptions } from './shell';
 
 type Target = Conflict['target'] | Pictures;
 const ABSENT = 'This graph does not exist in this version.';
@@ -20,8 +22,14 @@ export function createMergeViewer(merge: MergeDiff, options: ViewerOptions = {})
   const mark = (state: State, who: Who | undefined) => sign(state, who, who && words[who]);
 
   let current: Target | undefined;
+  /** The node, or the item of a tree, that is selected. */
+  let selected: string | undefined;
   const shell = createShell<Target>(options, notes(merge, conflicts.length), [['split', 'Three graphs'], ['single', 'Single graph']],
-    (['ours', 'theirs', 'both', 'conflict'] as const).map((w) => [mark('changed', w), words[w]]), { mode: showGraph, node: showDetails, open });
+    (['ours', 'theirs', 'both', 'conflict'] as const).map((w) => [mark('changed', w), words[w]]), {
+      mode: showGraph, node: showDetails, open, steps, goTo,
+      place: () => ({ target: current, id: selected }),
+      places: () => places<Target>(graphs, tree, tables),
+    });
   const { host, canvas, main, details, lists, item } = shell;
 
   if (conflicts.length) {
@@ -44,8 +52,19 @@ export function createMergeViewer(merge: MergeDiff, options: ViewerOptions = {})
   if (pictures) others.unshift(item(pictures, images.find((i) => i)!.title, '', images.every((i) => i?.id === images[0]?.id) ? 'same' : 'changed', 0));
   shell.fill(graphs, (g) => item(g, graphName(g), KINDS[g.kind], g.state, countChanges(g), g.who), others, !!(merge.theirs.blueprint ?? merge.ours.blueprint));
 
+  /** The nodes and items to look at, one after the other: conflicts first. A table or a picture is seen at once. */
+  function steps(target: Target): (string | undefined)[] {
+    if ('pictures' in target) return target.pictures.every((p) => p.image?.id === target.pictures[0]?.image?.id) ? [] : [undefined];
+    if ('rows' in target) return target.rows.some((r) => r.who) ? [undefined] : [];
+    const list: { id: string; state: State; who?: Who }[] = 'nodes' in target ? target.nodes : target.items;
+    const changed = list.filter((x) => x.who && (x.who === 'conflict' || x.state !== 'moved'));
+    const ids = [...changed.filter((x) => x.who === 'conflict'), ...changed.filter((x) => x.who !== 'conflict')].map((x) => x.id);
+    return ids.length || !list.some((x) => x.who) ? ids : [undefined];
+  }
+
   function open(target: Target) {
     current = target;
+    selected = undefined;
     if ('nodes' in target) {
       shell.show(target, canvas.element, graphChanges(target), 'graph');
       showGraph();
@@ -56,13 +75,14 @@ export function createMergeViewer(merge: MergeDiff, options: ViewerOptions = {})
       });
       shell.show(target, drawTree(target.title, rows, showWidget), treeChanges(target), 'tree');
     } else if ('pictures' in target) shell.show(target, drawPictures(target), [], 'table');
-    else shell.show(target, drawTable(target), [], 'table');
+    else showTable(target);
   }
 
   function showGraph() {
     if (!current || !('nodes' in current)) return;
     const graph = current;
     details.hidden = true;
+    selected = undefined;
     const rank = (n: MergeNode) => (n.who === 'conflict' ? 0 : n.state === 'moved' ? 2 : 1);
     const first = graph.nodes.filter((n) => n.who).sort((a, b) => rank(a) - rank(b) || (a.after ?? a.before)!.x - (b.after ?? b.before)!.x)[0]?.id;
     if (shell.mode === 'single') canvas.show(graph, [{ side: 'both', title: '' }], first);
@@ -81,7 +101,13 @@ export function createMergeViewer(merge: MergeDiff, options: ViewerOptions = {})
       // The details take some of the height: open them first, so that the node is centered in what is left.
       showDetails(id);
       canvas.select(id, true);
-    } else if ('items' in current) goToWidget(main, id);
+    } else if ('items' in current) selected === id || goToWidget(main, id);
+    else if ('rows' in current) showTable(current, id);
+  }
+
+  function showTable(target: MergeTable, wanted?: string) {
+    shell.show(target, drawTable(target, wanted), [], 'table');
+    goToRow(main);
   }
 
   const inside = (node: MergeNode | undefined) => graphs.filter((g) => node?.inside.includes(g.key));
@@ -129,6 +155,8 @@ export function createMergeViewer(merge: MergeDiff, options: ViewerOptions = {})
 
   function showWidget(id: string | undefined) {
     const w = tree?.items.find((x) => x.id === id);
+    selected = w?.id;
+    shell.showPosition();
     details.hidden = !w;
     if (!w) return;
     const now = (w.after ?? w.before)!;
@@ -140,11 +168,13 @@ export function createMergeViewer(merge: MergeDiff, options: ViewerOptions = {})
     const graph = current && 'nodes' in current ? current : undefined;
     const node = graph?.nodes.find((n) => n.id === id);
     details.hidden = !node;
+    selected = node?.id;
+    shell.showPosition();
     if (!graph || !node) return;
     const now = (node.after ?? node.before)!;
     const links = graph.links.filter((l) => l.who && l.who !== 'conflict' && (l.from.node === id || l.to.node === id));
     details.replaceChildren(
-      heading(mark(node.state, node.who), now.title, () => (canvas.select(undefined), (details.hidden = true))),
+      heading(mark(node.state, node.who), now.title, () => (canvas.select(undefined), showDetails(undefined))),
       el('p', { className: 'quiet' }, about(now.class, node.state, node.who)),
       ...inside(node).map((g) => el('button', { type: 'button', className: 'open', onclick: () => open(g) }, mark(g.state, g.who), `Open ${cut(g.name, 40)}`)),
       ...(node.merged.length ? [threeValues(node.merged)] : []),
@@ -155,7 +185,7 @@ export function createMergeViewer(merge: MergeDiff, options: ViewerOptions = {})
   const about = (type: string, state: State, who: Who | undefined) => [type, who ? (who === 'conflict' ? 'conflict' : `${WORDS[state]} · ${words[who]}`) : 'not changed'].join(' · ');
 
   /** One version of a cell, with the mark of its side. */
-  function drawTable(t: MergeTable): HTMLElement {
+  function drawTable(t: MergeTable, wanted?: string): HTMLElement {
     const cell = ({ who, base, ours, theirs }: MergeTable['rows'][number]['cells'][number], row: MergeRow) => {
       const box = el('div', { className: 'cell' });
       const add = (side: 'ours' | 'theirs', text: string | undefined) => box.append(el('div', { className: `version by-${side}` }, el('span', {}, WHO[side]), el('span', {}, ...colored(text === undefined ? 'removed' : text || 'empty'))));
@@ -166,7 +196,8 @@ export function createMergeViewer(merge: MergeDiff, options: ViewerOptions = {})
       return el('td', { className: who === 'conflict' ? 'by-conflict' : '' }, box);
     };
     const heads = t.columns.map((c) => el('th', { className: c.state }, c.state === 'same' ? '' : sign(c.state), c.name));
-    return drawRows(t.title, heads, t.rows, (row) => el('tr', { className: row.who ? `by-${row.who}` : '' }, el('td', {}, mark(row.state, row.who)), ...row.cells.map((c) => cell(c, row))));
+    return drawRows(t.title, heads, t.rows, (row) => el('tr', { className: row.who ? `by-${row.who}` : '' }, el('td', {}, mark(row.state, row.who)), ...row.cells.map((c) => cell(c, row))),
+      drawCurves(t.title, [{ model: merge.base, title: 'Common ancestor', className: 'before' }, { model: merge.ours, title: `${WHO.ours} ${names.ours}`, className: 'by-ours' }, { model: merge.theirs, title: `${names.theirs} ${WHO.theirs}`, className: 'by-theirs' }]), wanted);
   }
 
   // Open where there is something to choose, or else to see.

@@ -4,7 +4,7 @@ use rust_uasset::object::{Extra, Object, StringTable};
 use rust_uasset::property::{Property, StructValue, Value};
 
 use crate::convert::Source;
-use crate::model::{Entry, Table};
+use crate::model::{self, CurveKey, Entry, Shape, Table};
 use crate::{names, table};
 
 /// IDs that change each time, links to the editor's own data, and the class, which has its own line.
@@ -233,27 +233,92 @@ fn around(src: &Source, curves: &[Curve]) -> Vec<Entry> {
     out
 }
 
-fn curve(src: &Source, o: &Object) -> Vec<Table> {
+fn is_curve(name: &str) -> bool {
+    name == "FloatCurve" || name == "FloatCurves"
+}
+
+/// The curves of one asset: one, or one for each axis or color.
+fn curves_of(o: &Object) -> Vec<Curve<'_>> {
     let names: &[&str] = match o.class.as_str() {
         "CurveVector" => &["X", "Y", "Z"],
         "CurveLinearColor" => &["Red", "Green", "Blue", "Alpha"],
         _ => &[""],
     };
-    let is_curve = |n: &str| n == "FloatCurve" || n == "FloatCurves";
-    let curves: Vec<Curve> = o
-        .properties
+    o.properties
         .iter()
         .filter(|p| is_curve(&p.name))
         .filter_map(|p| Some(Curve { name: names.get(p.array_index as usize)?.to_string(), properties: &p.value.as_struct()?.fields }))
-        .collect();
+        .collect()
+}
+
+fn curve(src: &Source, o: &Object) -> Vec<Table> {
+    let curves = curves_of(o);
     let mut settings = around(src, &curves);
     settings.extend(src.flat(&o.properties, |n| is_curve(n) || NOISE.contains(&n)));
-    vec![keys(src, &curves, (names.len() > 1).then_some("Curve")), table::settings(settings)]
+    vec![keys(src, &curves, (o.class != "CurveFloat").then_some("Curve")), table::settings(settings)]
+}
+
+fn table_curves(o: &Object) -> Vec<Curve<'_>> {
+    let rows = o.extras.iter().find_map(|e| if let Extra::CurveTable(rows) = e { Some(rows.as_slice()) } else { None }).unwrap_or_default();
+    rows.iter().map(|(name, p)| Curve { name: name.clone(), properties: p }).collect()
+}
+
+/// What to draw above the tables of a curve or of a table of curves.
+pub fn curves(src: &Source, o: &Object) -> Vec<model::Curve> {
+    match o.class.as_str() {
+        "CurveFloat" | "CurveVector" | "CurveLinearColor" => drawn(src, &curves_of(o), "Keys", ""),
+        "CurveTable" | "CompositeCurveTable" => {
+            let curves = table_curves(o);
+            drawn(src, &curves, if grid(src, &curves).is_some() { "Rows" } else { "Keys" }, "")
+        }
+        _ => vec![],
+    }
+}
+
+/// The curves of a track of a timeline.
+pub fn track_curves(src: &Source, o: &Object, table: &str, track: &str) -> Vec<model::Curve> {
+    drawn(src, &curves_of(o), table, track)
+}
+
+fn drawn(src: &Source, curves: &[Curve], table: &str, owner: &str) -> Vec<model::Curve> {
+    let one = |c: &Curve| {
+        let of_curve = interpolation_name(&src.text(c.get("InterpMode")));
+        let all: Vec<&StructValue> = c.keys().collect();
+        let number = |k: &StructValue, name: &str| k.get(name).and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let keys: Vec<CurveKey> = all.iter().enumerate().map(|(i, k)| {
+            let shape = match key_cells(src, k, &of_curve)[2].as_str() {
+                "Constant" => Shape::Constant,
+                "Linear" => Shape::Linear,
+                _ => Shape::Cubic,
+            };
+            let (time, value) = (number(k, "Time"), number(k, "Value"));
+            let bend = all.get(i + 1).filter(|_| shape == Shape::Cubic).map(|next| {
+                let (time2, value2) = (number(next, "Time"), number(next, "Value"));
+                let (x1, y1) = handle(k, "Leave", 2, time2 - time);
+                let (x2, y2) = handle(next, "Arrive", 1, time2 - time);
+                [time + x1, value + y1, time2 - x2, value2 - y2].map(|v| v as f32)
+            });
+            CurveKey { time: time as f32, value: value as f32, shape, bend }
+        }).collect();
+        let name = [owner, &c.name].into_iter().filter(|n| !n.is_empty()).collect::<Vec<_>>().join(" · ");
+        // A damaged file could have anything here, and JSON has no infinity.
+        let valid = keys.iter().all(|k| k.time.is_finite() && k.value.is_finite() && k.bend.iter().flatten().all(|v| v.is_finite()));
+        (valid && !keys.is_empty()).then(|| model::Curve { table: table.into(), name, keys })
+    };
+    curves.iter().filter_map(one).collect()
+}
+
+/// How far the tangent of a key bends the line: a third of the way, unless the author gave it another length.
+fn handle(key: &StructValue, side: &str, bit: i64, length: f64) -> (f64, f64) {
+    let number = |name: &str| key.get(&format!("{side}{name}")).and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let slope = number("Tangent");
+    let weighted = key.get("TangentWeightMode").and_then(|v| v.as_i64()).unwrap_or(0) & bit != 0;
+    let x = if weighted { number("TangentWeight") / (1.0 + slope * slope).sqrt() } else { length / 3.0 };
+    (x, x * slope)
 }
 
 fn curve_table(src: &Source, o: &Object) -> Vec<Table> {
-    let rows = o.extras.iter().find_map(|e| if let Extra::CurveTable(rows) = e { Some(rows.as_slice()) } else { None }).unwrap_or_default();
-    let curves: Vec<Curve> = rows.iter().map(|(name, p)| Curve { name: name.clone(), properties: p }).collect();
+    let curves = table_curves(o);
     let mut settings = around(src, &curves);
     settings.extend(src.flat(&o.properties, |n| NOISE.contains(&n)));
     vec![grid(src, &curves).unwrap_or_else(|| keys(src, &curves, Some("Row"))), table::settings(settings)]
@@ -297,6 +362,20 @@ fn grid(src: &Source, curves: &[Curve]) -> Option<Table> {
 mod tests {
     use super::*;
     use rust_uasset::object::StringTableEntry;
+
+    /// No public file with tangents of another length was found.
+    #[test]
+    fn tangents() {
+        let property = |name: &str, value: Value| Property { name: name.into(), array_index: 0, ty: None, value };
+        let key = |mode: u64| StructValue {
+            type_name: "RichCurveKey".into(),
+            fields: vec![property("TangentWeightMode", Value::UInt(mode)), property("LeaveTangent", Value::Float(0.75)), property("LeaveTangentWeight", Value::Float(5.0))],
+            native: true,
+        };
+        assert_eq!(handle(&key(0), "Leave", 2, 6.0), (2.0, 1.5));
+        assert_eq!(handle(&key(1), "Leave", 2, 6.0), (2.0, 1.5));
+        assert_eq!(handle(&key(2), "Leave", 2, 6.0), (4.0, 3.0));
+    }
 
     /// No public file with notes was found.
     #[test]

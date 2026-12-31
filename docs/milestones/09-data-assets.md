@@ -29,9 +29,8 @@
 
 - The value of an enumeration made in the editor is stored by its internal name, such as `NewEnumerator1`. The name that people see is only in the file of the enumeration, so other assets show the internal one.
 - A setting equal to the default of its class is not in the file, so it is not in the table. When it goes back to the default, it shows as removed.
-- An item moved inside a list shows as removed and added. Another order of the fields of a structure, or of the rows of a table, is not shown.
+- Another order of the fields of a structure, or of the rows of a table, is not shown.
 - Bluediff cannot know that a class of a project is a data asset. It shows any asset that only has settings that it can read in full.
-- A curve is a table of its keys, not a drawing.
 - A text that comes from a string table shows the table and the key in other assets, because the text is only in the file of the table.
 - No public string table with notes was found, so only how they are shown is tested.
 - State trees, textures, meshes, sounds, Niagara systems and animation sequences came later, with [milestone 10](10-every-other-asset.md).

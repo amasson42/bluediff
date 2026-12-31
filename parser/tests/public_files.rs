@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use bluediff_parser::model::{GraphKind, Model, Node};
+use bluediff_parser::model::{GraphKind, Model, Node, Shape};
 use bluediff_parser::read;
 use rust_uasset::Asset;
 use rust_uasset::property::Value;
@@ -382,6 +382,26 @@ fn curves() {
     let m = load("5.4_CT_Damage.uasset");
     assert_eq!(m.tables[0].columns, ["Row", "Interpolation", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
     assert_eq!(table(&m, "Rows")[0][..4], ["Curve", "Linear", "100.0", "200.0"]);
+}
+
+#[test]
+fn curves_to_draw() {
+    let shapes = |name: &str| {
+        let m = load(name);
+        // Each one is drawn above a table that is there.
+        assert!(m.curves.iter().all(|c| m.tables.iter().any(|t| t.title == c.table)), "{name}");
+        m.curves.into_iter().map(|c| (c.name, c.keys)).collect::<Vec<_>>()
+    };
+    let torque = shapes("5.3_Sedan_TorqueCurve.uasset");
+    assert_eq!((torque[0].0.as_str(), torque[0].1.len(), torque[0].1[0].shape), ("", 5, Shape::Linear));
+    let leaf = shapes("5.0_JapaneseMapleLeafCurveBase.uasset");
+    assert_eq!(leaf.iter().map(|(name, keys)| (name.as_str(), keys.len())).collect::<Vec<_>>(), [("Red", 9), ("Green", 25), ("Blue", 1)]);
+    assert_eq!(shapes("5.4_CT_Damage.uasset")[0].1.len(), 10);
+
+    // Flat at both ends, and bent in between.
+    let enemy = shapes("5.2_BP_Enemy.uasset");
+    let (name, keys) = &enemy[0];
+    assert_eq!((name.as_str(), keys[0].shape, keys[0].bend, keys[1].bend), ("Timeline · NewTrack_0", Shape::Cubic, Some([1.0, 0.0, 2.0, -90.0]), None));
 }
 
 #[test]

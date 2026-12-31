@@ -125,7 +125,7 @@ test('zoom and pan move both sides together, and nothing can be edited', async (
 
   for (const key of ['Delete', 'Control+x', 'Control+v', 'Control+d']) await page.keyboard.press(key);
   expect(await positions()).toEqual(before);
-  await expect(page.locator('.bluediff [contenteditable], .bluediff input, .bluediff textarea')).toHaveCount(0);
+  await expect(page.locator('.bluediff [contenteditable], .bluediff input:not(.find), .bluediff textarea')).toHaveCount(0);
 });
 
 test('follows the light and dark themes', async ({ page }) => {
@@ -387,7 +387,7 @@ test('shows the widgets of a UI widget as a tree', async ({ page }) => {
   await open(page, '5.5_WBP_HUD_v1.uasset', '5.5_WBP_HUD.uasset');
   await item(page, 'Widgets').click();
   await expect(page.locator('.widget.removed')).toHaveCount(21);
-  await expect(page.locator('.toolbar .group:visible')).toHaveCount(0);
+  await expect(page.locator('.toolbar .group:not(.steps):visible')).toHaveCount(0);
   await page.locator('.change', { hasText: 'RestartButton' }).filter({ hasText: 'Hovered, Image Size' }).click();
   await expect(page.locator('.details h2')).toHaveText('RestartButton');
   await expect(page.locator('.details li').first().locator('del')).toHaveText('(X=512.0, Y=512.0)');
@@ -415,9 +415,8 @@ test('shows materials, their instances and data tables', async ({ page }) => {
 
 test('shows data assets, structures, enumerations and curves', async ({ page }) => {
   await open(page, '5.5_DA_UI.uasset', '5.6_DA_UI.uasset');
-  await expect(page.locator('tr.added')).toHaveCount(4);
-  await expect(page.locator('tr.removed')).toHaveCount(4);
-  await expect(page.locator('tr.changed')).toHaveCount(0);
+  await expect(page.locator('tr.moved')).toHaveText(/^.?AllWidgetData\[1\]AllWidgetData\[5\]WidgetClass/);
+  await expect(page.locator('tr.added, tr.removed, tr.changed')).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear' }).click();
 
   await choose(page, '5.4_S_InventoryItem_v1.uasset', '5.4_S_InventoryItem.uasset');
@@ -440,6 +439,110 @@ test('shows data assets, structures, enumerations and curves', async ({ page }) 
 
   await choose(page, '5.0_JapaneseMapleLeafCurveBase.uasset');
   await expect(page.locator('tbody tr')).toHaveCount(35);
+});
+
+test('draws both versions of a curve on the same axes', async ({ page }) => {
+  const [before, after] = [load('5.0_JapaneseMapleLeafCurveBase'), load('5.0_JapaneseMapleLeafCurveBase')];
+  const red = after.curves!.find((c) => c.name === 'Red')!;
+  red.keys[2]!.value = 0.9;
+  after.tables![0]!.rows[2]!.cells[2] = '0.9';
+  await page.setViewportSize({ width: 1300, height: 900 });
+  await fakeModels(page, before, after);
+  await open(page, ...notification);
+  const plots = page.locator('.curves figure');
+  await expect(plots.locator('figcaption')).toHaveText(['Red', 'Green', 'Blue']);
+  // Two lines for the one that changed, and one line for the others.
+  expect(await plots.evaluateAll((all) => all.map((p) => [...p.querySelectorAll('.curve')].map((c) => c.getAttribute('class'))))).toEqual([['curve removed', 'curve added'], ['curve same'], ['curve same']]);
+  await expect(page.locator('.curve-legend')).toHaveText('BeforeAfterNot changed');
+  await expect(plots.first().locator('.key.added title').nth(2)).toHaveText('After. Time 0.19144961, value 0.9');
+  await expect(page.locator('tr.changed')).toHaveCount(1);
+  if (process.env.SHOTS) await page.screenshot({ path: 'test-results/shot-curve.png' });
+  // The green one is bent, the red one is not.
+  await expect(plots.nth(1).locator('.curve')).toHaveAttribute('d', /C/);
+  await expect(plots.first().locator('.curve').first()).not.toHaveAttribute('d', /C/);
+});
+
+test('goes through all the changes of a file, from one graph to the next', async ({ page }) => {
+  await open(page, ...notification);
+  const [previous, next, place] = [page.getByRole('button', { name: 'Previous change' }), page.getByRole('button', { name: 'Next change' }), page.locator('.steps [role=status]')];
+  await expect(place).toHaveText(/^– of \d+$/);
+  await expect(previous).toBeDisabled();
+  const count = Number(/\d+$/.exec(await place.innerText())![0]);
+  const seen: string[] = [];
+  for (let i = 1; i <= count; i++) {
+    await next.click();
+    await expect(place).toHaveText(`${i} of ${count}`);
+    seen.push(`${await page.locator('.item[aria-current=true] .name').innerText()} ${await page.locator('.node.selected').first().getAttribute('data-node', { timeout: 500 }).catch(() => '')}`);
+  }
+  // Every one is another place. The last ones are in the lists below the graphs.
+  expect(new Set(seen).size).toBe(count);
+  expect([...new Set(seen.map((s) => s.split(' ')[0]))]).toEqual(['SetNewData', 'ReturnData', 'AddTime', 'GetTimeScore', 'Variables']);
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(page.locator('.item[aria-current=true] .name')).toHaveText('GetTimeScore');
+
+  // A click somewhere else changes the place.
+  await item(page, 'AddTime').click();
+  await expect(place).toHaveText(`– of ${count}`);
+  await next.click();
+  expect(`AddTime ${await page.locator('.node.selected').first().getAttribute('data-node')}`).toBe(seen.find((s) => s.startsWith('AddTime')));
+  // One version has no changes to go through.
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await choose(page, enemy);
+  await expect(page.locator('.steps')).toBeHidden();
+});
+
+test('finds a text in all graphs and tables', async ({ page }) => {
+  await open(page, ...notification);
+  await page.evaluate(() => addEventListener('keydown', () => ((window as any).leaked = true)));
+  const field = page.getByRole('searchbox', { name: 'Find in this file' });
+  await field.pressSequentially('set priority level');
+  await expect(page.locator('.lists')).toBeHidden();
+  const hits = page.locator('.hit');
+  await expect(hits.first()).toContainText('Set Priority Level');
+  if (process.env.SHOTS) await page.screenshot({ path: 'test-results/shot-find.png' });
+  await field.press('Enter');
+  await expect(hits.first()).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('.details h2')).toHaveText('Set Priority Level');
+  await field.fill('priority');
+  await field.press('Enter');
+  await field.press('Enter');
+  await expect(hits.nth(1)).toHaveAttribute('aria-current', 'true');
+  await field.press('Shift+Enter');
+  await expect(hits.first()).toHaveAttribute('aria-current', 'true');
+  // The shortcuts of the forge must not see what is written.
+  expect(await page.evaluate(() => (window as any).leaked)).toBeUndefined();
+
+  // Signs are only text.
+  for (const text of ['=', ':', '"', '-', '(X', '[', '\\', '.*', '/Game/']) {
+    await field.fill('no such thing');
+    await expect(hits).toHaveCount(0);
+    await field.fill(text);
+    await expect(page.locator('.hits')).toContainText(['\\', '.*', '['].includes(text) ? /found/ : /^\d+ found/);
+  }
+  // The old name of a variable, in a table.
+  await field.fill('MaxTimeToShow');
+  await hits.filter({ hasText: 'in Variables' }).click();
+  await expect(page.locator('tr.found')).toContainText('MaxTimeToShow');
+  await field.fill('no such thing');
+  await expect(page.locator('.hits')).toHaveText('Nothing found in this file.');
+  await field.press('Escape');
+  await expect(page.locator('.lists')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear' }).click();
+
+  // An item of a tree, and a row that is not in the first part of its table.
+  await choose(page, '5.8_WBP_HomeScreen.uasset');
+  const { widgets } = load('5.8_WBP_HomeScreen');
+  await field.fill(widgets!.at(-1)!.name);
+  await hits.filter({ hasText: 'in Widgets' }).first().click();
+  await expect(page.locator('.widget[aria-pressed=true]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await choose(page, '5.5_ST_GDM_Japanese.uasset');
+  const last = load('5.5_ST_GDM_Japanese').tables![0]!.rows.at(-1)!.cells[0]!;
+  await field.fill(last);
+  await hits.first().click();
+  await expect(page.locator('tr.found')).toContainText(last);
+  await expect(page.locator('tr.found')).toBeInViewport();
 });
 
 test('shows both pictures of a texture, and what is different', async ({ page }) => {
@@ -694,6 +797,12 @@ test('three files: conflicts first, three graphs that move together, and a singl
   await expect(page.locator('.pane-title')).toHaveText(['◀ Ours', 'Common ancestor', 'Theirs ▶']);
   await expect(page.locator('.lists h2').first()).toHaveText('Conflicts (1)');
   await expect(page.locator('.note')).toContainText('One conflict.');
+  // The conflict is the first place to go to.
+  await page.getByRole('button', { name: 'Next change' }).click();
+  await expect(page.locator('.steps [role=status]')).toHaveText(/^1 of \d+$/);
+  await expect(page.locator('.details h2')).toHaveText('Make Easy Matchmaking Params');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('.steps [role=status]')).toHaveText(/^– of/);
   await expect(page.locator('.pane').nth(0).locator('.node.by-conflict')).toHaveCount(1);
   await expect(page.locator('.pane').nth(0).locator('.node.by-theirs')).toHaveCount(0);
 
@@ -748,8 +857,28 @@ test('three files: only one side changed, and files named by git', async ({ page
   await expect(page.locator('#before-role')).toHaveText('Before');
 });
 
+/** Gives these three models for the files of `homeScreens`, which are told apart by their size. */
+async function openVersions(page: Page, versions: Model[]) {
+  const replies = Object.fromEntries(versions.map((ok, i) => [readFileSync(join(assets, homeScreens[i]!)).length, JSON.stringify({ ok })]));
+  await page.route('**/worker-*.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `const replies = ${JSON.stringify(replies)}; onmessage = (e) => postMessage({ json: replies[e.data.byteLength] }); postMessage({ ready: true });` }));
+  await open(page, ...homeScreens);
+}
+
+test('three files: a curve that both sides changed', async ({ page }) => {
+  const versions = ['0.47049522', '0.9', '0.1'].map((value) => {
+    const model = load('5.0_JapaneseMapleLeafCurveBase');
+    model.curves![0]!.keys[2]!.value = Number(value);
+    model.tables![0]!.rows[2]!.cells[2] = value;
+    return model;
+  });
+  await openVersions(page, versions);
+  await expect(page.locator('.curves figure').first().locator('.curve')).toHaveCount(3);
+  await expect(page.locator('.curve-legend')).toHaveText('Common ancestor◀ OursTheirs ▶Not changed');
+  await expect(page.locator('tr.by-conflict .version')).toHaveText(['◀0.9', '▶0.1']);
+});
+
 test('three files: conflicts in widgets, tables, links and whole graphs', async ({ page }) => {
-  // Real files with known conflicts. The third file of the page is told apart by its size.
+  // Real files with known conflicts.
   const versions = [load('5.5_WBP_HUD_v1'), load('5.5_WBP_HUD_v1'), load('5.5_WBP_HUD_v1')];
   const [, ours, theirs] = versions as [Model, Model, Model];
   const widget = (m: Model, name: string) => m.widgets!.find((w) => w.name === name)!;
@@ -760,10 +889,7 @@ test('three files: conflicts in widgets, tables, links and whole graphs', async 
   theirs.blueprint!.variables.push({ ...variable, id: '2', type: 'int', default: '3' });
   const gone = ours.graphs.pop()!;
   theirs.graphs.at(-1)!.nodes[0]!.comment = 'new';
-  const sizes = homeScreens.map((f) => readFileSync(join(assets, f)).length);
-  const replies = Object.fromEntries(versions.map((ok, i) => [sizes[i], JSON.stringify({ ok })]));
-  await page.route('**/worker-*.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `const replies = ${JSON.stringify(replies)}; onmessage = (e) => postMessage({ json: replies[e.data.byteLength] }); postMessage({ ready: true });` }));
-  await open(page, ...homeScreens);
+  await openVersions(page, versions);
 
   const line = (text: string) => page.locator('.change[data-state=conflict]', { hasText: text });
   await line('RestartButton').filter({ hasText: 'Tool Tip Text' }).click();
@@ -771,6 +897,11 @@ test('three files: conflicts in widgets, tables, links and whole graphs', async 
   await expect(page.locator('.details tr.by-conflict', { hasText: 'Tool Tip Text' })).toContainText('Left');
   await line('Fresh').first().click();
   await expect(page.locator('tr.by-conflict .version')).toHaveText(['◀bool', '▶int', '◀true', '▶3']);
+  // What one side wrote can be found too.
+  await page.getByRole('searchbox', { name: 'Find in this file' }).fill('Left');
+  await page.locator('.hit', { hasText: 'Tool Tip Text: Left' }).click();
+  await expect(page.locator('.widget.by-conflict[aria-pressed=true]')).toContainText('RestartButton');
+  await page.getByRole('searchbox', { name: 'Find in this file' }).fill('');
   await line('Graph').filter({ hasText: gone.name }).click();
   await expect(page.locator('.pane').nth(0).locator('.missing')).toHaveText('This graph does not exist in this version.');
   await expect(page.locator('.pane').nth(2).locator('.node.by-theirs')).toHaveCount(1);

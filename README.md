@@ -4,7 +4,7 @@ Shows Unreal Engine Blueprint diffs as graphs, inside the commit, pull request a
 
 It also shows the widgets, bindings and animations of UI widgets, the state machines of animation Blueprints, materials with their functions and instances, data tables, data assets, structures, enumerations, curves, string tables, textures, behavior trees, state trees, animation montages, blend spaces, control rigs, Niagara effects, PCG graphs, MetaSounds, level sequences, sound cues, skeletons, physics assets, IK rigs and retargeters, and maps, with their actors in the `.umap` or in a file each. For any other asset, such as a mesh or a sound, it shows the settings and the preview.
 
-A button lists all changed assets of the page, with the name, the kind and the changes of each. Every graph and node has a link to send to somebody.
+A button lists all changed assets of the page, with the name, the kind and the changes of each. Every graph and node has a link to send to somebody. In a file, two buttons go from one change to the next, and a search finds any node or value.
 
 For a file in a merge conflict, it shows what each side changed and where they collide. It does not merge: the changes of one side are to be redone in the Unreal editor.
 

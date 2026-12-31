@@ -29,6 +29,9 @@ pub struct Model {
     /// Everything that is best read as rows, besides what `blueprint` holds.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tables: Vec<Table>,
+    /// The curves of these tables, to draw above them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub curves: Vec<Curve>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<Image>,
     /// What people should know about this view, such as what it leaves out.
@@ -116,6 +119,35 @@ pub struct Row {
     pub id: String,
     /// One for each column. A cell with a structure has one line for each value.
     pub cells: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Curve {
+    /// Title of the table that has its keys.
+    pub table: String,
+    /// Unique in the table. Empty for the only curve of an asset.
+    pub name: String,
+    pub keys: Vec<CurveKey>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CurveKey {
+    pub time: f32,
+    pub value: f32,
+    /// The line from this key to the next one.
+    pub shape: Shape,
+    /// For a cubic line, the two points that bend it: from this key, and from the next one. Each is a time and a value.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bend: Option<[f32; 4]>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Shape {
+    /// Keeps its value until the next key.
+    Constant,
+    Linear,
+    Cubic,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

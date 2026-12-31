@@ -73,9 +73,10 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         Content { tables: actor::tables(&src, main), ..Default::default() }
     } else if is_blueprint_class(&main.class) {
         let tables = widget::tables(&src, main).into_iter().chain(blueprint::timelines(&src, main)).collect();
+        let curves = blueprint::timeline_curves(&src, main);
         let graphs = if rig::is_rig(&src) { rig::graphs(&src) } else { src.graphs(main, &mut warnings) };
         notes.extend(rig::note(&src));
-        Content { graphs, blueprint: Some(src.blueprint(main)), widgets: widget::tree(&src, main, &mut warnings), tables, ..Default::default() }
+        Content { graphs, blueprint: Some(src.blueprint(main)), widgets: widget::tree(&src, main, &mut warnings), tables, curves, ..Default::default() }
     } else if main.class == "World" {
         notes.extend(world::notes(&src, main));
         let bp = world::blueprint(&src, main);
@@ -111,7 +112,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         notes.extend(image::note(picture.as_ref()));
         Content { tables: image::tables(&src, main, picture.as_ref()), image: picture, ..Default::default() }
     } else if data::is_data(&src, main) {
-        Content { tables: data::tables(&src, main), ..Default::default() }
+        Content { tables: data::tables(&src, main), curves: data::curves(&src, main), ..Default::default() }
     } else {
         notes.extend(other::note(&src, main));
         let graphs = src.graphs_of(vec![], &mut warnings);
@@ -132,6 +133,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         widgets: content.widgets,
         tree_title: content.tree_title,
         tables: content.tables,
+        curves: content.curves,
         image: content.image,
         notes,
         warnings,
@@ -146,6 +148,7 @@ pub(crate) struct Content {
     pub widgets: Vec<Widget>,
     pub tree_title: &'static str,
     pub tables: Vec<Table>,
+    pub curves: Vec<Curve>,
     pub image: Option<Image>,
 }
 

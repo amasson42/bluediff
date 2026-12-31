@@ -6,8 +6,8 @@ use rust_uasset::object::Object;
 use rust_uasset::property::Value;
 
 use crate::convert::{Source, objects};
-use crate::model::{Component, Entry, Table};
-use crate::{actor, names, table};
+use crate::model::{Component, Curve, Entry, Table};
+use crate::{actor, data, names, table};
 
 const TIMELINE_NOISE: &[&str] = &[
     "EventTracks", "FloatTracks", "VectorTracks", "LinearColorTracks", "TimelineGuid", "VariableName", "DirectionPropertyName", "UpdateFunctionName", "FinishedFunctionName", "TrackDisplayOrder", "MetaDataArray",
@@ -63,22 +63,44 @@ pub fn inherited(src: &Source, defaults: Option<&Object>, generated: Option<&Obj
     out
 }
 
+/// The kinds of tracks: the list, the name for people, the curve, and its axes.
+const TRACKS: [(&str, &str, &str, &str); 4] = [
+    ("EventTracks", "Event", "CurveKeys", ""),
+    ("FloatTracks", "Float", "CurveFloat", ""),
+    ("VectorTracks", "Vector", "CurveVector", "XYZ"),
+    ("LinearColorTracks", "Color", "CurveLinearColor", "RGBA"),
+];
+
+/// The timelines, with their names.
+fn all_timelines<'a>(src: &Source<'a>, bp: &Object) -> Vec<(String, &'a Object)> {
+    let named = |t: &'a Object| {
+        let name = src.text(t.prop("VariableName"));
+        (if name.is_empty() { src.name(t.index).trim_end_matches("_Template").into() } else { name }, t)
+    };
+    objects(bp.prop("Timelines")).into_iter().filter_map(|i| src.object(i)).map(named).collect()
+}
+
+/// The curves of the tracks, to draw. Those of an event track only say when.
+pub fn timeline_curves(src: &Source, bp: &Object) -> Vec<Curve> {
+    let mut out = vec![];
+    for (name, t) in all_timelines(src, bp) {
+        for (list, _, curve, _) in &TRACKS[1..] {
+            for track in t.prop(list).and_then(|v| v.as_array()).unwrap_or(&[]).iter().filter_map(|t| t.as_struct()) {
+                let Some(o) = track.get(curve).and_then(|v| v.as_object()).and_then(|i| src.object(i)) else { continue };
+                out.extend(data::track_curves(src, o, "Timelines", &format!("{name} · {}", src.text(track.get("TrackName")))));
+            }
+        }
+    }
+    out
+}
+
 /// One row for the settings of each timeline, and one for each of its tracks.
 pub fn timelines(src: &Source, bp: &Object) -> Option<Table> {
     let mut rows = vec![];
-    for t in objects(bp.prop("Timelines")).into_iter().filter_map(|i| src.object(i)) {
-        let mut name = src.text(t.prop("VariableName"));
-        if name.is_empty() {
-            name = src.name(t.index).trim_end_matches("_Template").into();
-        }
+    for (name, t) in all_timelines(src, bp) {
         let settings: Vec<String> = src.flat(&t.properties, |n| TIMELINE_NOISE.contains(&n)).into_iter().map(|e| format!("{}: {}", e.name, e.value)).collect();
         rows.push((name.clone(), vec![name.clone(), String::new(), "Settings".into(), settings.join("\n")]));
-        for (list, kind, curve, axes) in [
-            ("EventTracks", "Event", "CurveKeys", ""),
-            ("FloatTracks", "Float", "CurveFloat", ""),
-            ("VectorTracks", "Vector", "CurveVector", "XYZ"),
-            ("LinearColorTracks", "Color", "CurveLinearColor", "RGBA"),
-        ] {
+        for (list, kind, curve, axes) in TRACKS {
             for track in t.prop(list).and_then(|v| v.as_array()).unwrap_or(&[]).iter().filter_map(|t| t.as_struct()) {
                 let title = src.text(track.get("TrackName"));
                 rows.push((format!("{name} {kind} {title}"), vec![name.clone(), title, kind.into(), curve_text(src, track.get(curve), axes)]));

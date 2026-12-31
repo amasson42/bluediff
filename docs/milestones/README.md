@@ -19,6 +19,7 @@ The design is in [DESIGN.md](../DESIGN.md).
 | 9 | [Data assets, structs, enums, curves and string tables](09-data-assets.md) | Before and after tables of assets that hold only data |
 | 10 | [Every other asset](10-every-other-asset.md) | Level actors, textures, AI, effects, sounds, sequences and maps |
 | 11 | [Whole pull requests](11-whole-pull-requests.md) | Inherited components, timelines, physics and IK, a summary of the page, and links to a node |
+| 12 | [Find your way in a big change](12-find-your-way.md) | Go from change to change, find any text, and see curves as curves |
 
 ## How the plan meets each requirement
 

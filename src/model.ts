@@ -18,6 +18,8 @@ export interface Model {
   treeTitle?: string;
   /** Everything that is best read as rows, besides what `blueprint` holds. */
   tables?: Table[];
+  /** The curves of these tables, to draw above them. */
+  curves?: Curve[];
   image?: Image;
   /** What people should know about this view, such as what it leaves out. */
   notes?: string[];
@@ -88,6 +90,23 @@ export interface Table {
   title: string;
   columns: string[];
   rows: Row[];
+}
+
+export interface Curve {
+  /** Title of the table that has its keys. */
+  table: string;
+  /** Unique in the table. Empty for the only curve of an asset. */
+  name: string;
+  keys: CurveKey[];
+}
+
+export interface CurveKey {
+  time: number;
+  value: number;
+  /** The line from this key to the next one. A constant one keeps its value until there. */
+  shape: 'constant' | 'linear' | 'cubic';
+  /** For a cubic line, the two points that bend it: from this key, and from the next one. Each is a time and a value. */
+  bend?: [number, number, number, number];
 }
 
 export interface Row {

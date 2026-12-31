@@ -142,3 +142,20 @@ figure { margin: 0; flex: 1 1 260px; min-width: 0; max-width: 640px; }
 figcaption { margin-bottom: 6px; color: var(--quiet); } figcaption strong { color: var(--text); }
 /* Squares behind a picture show where it is transparent. */
 .pictures canvas { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); background: repeating-conic-gradient(light-dark(#fff, #3a3f46) 0 25%, light-dark(#dfe3e8, #2a2e34) 0 50%) 0 0 / 16px 16px; }
+
+/* Curves */
+.curves { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-top: 8px; } .curves figure { flex: none; max-width: 100%; } .curves svg { display: block; max-width: 100%; height: auto; }
+.curves text { font-size: 11px; fill: var(--quiet); } .curves .middle { text-anchor: middle; } .grid { stroke: var(--line); }
+.curve { fill: none; stroke: var(--state); stroke-width: 2; stroke-linejoin: round; } .curve.same, .key.same, .curve-legend .same { --state: var(--focus); }
+.curve.removed, .curve.before { stroke-dasharray: 6 4; } .curve.before, .key.before, .curve-legend .before { --state: var(--moved); }
+.key circle { fill: var(--state); stroke: var(--bg); } .key .target { fill: transparent; stroke: none; } .key:hover circle:not(.target) { r: 5px; }
+.curve-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; color: var(--quiet); }
+.curve-legend i { display: inline-block; width: 22px; margin-right: 6px; border-top: 2px solid var(--state); vertical-align: 4px; } .curve-legend :is(.removed, .before) i { border-top-style: dashed; }
+
+/* Find */
+.find { display: block; width: calc(100% - 24px); margin: 0 12px 6px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
+.hit .where { display: block; color: var(--quiet); font-size: 12px; }
+.hit[aria-current=true] { background: color-mix(in srgb, var(--focus) 16%, transparent); }
+tr.found { outline: 2px solid var(--focus); outline-offset: -2px; }
+.steps span { padding: 4px 10px; border-left: 1px solid var(--line); color: var(--quiet); white-space: nowrap; } .steps button:disabled { color: var(--quiet); cursor: default; }
+tr.moved { background: color-mix(in srgb, var(--moved) 12%, transparent); }

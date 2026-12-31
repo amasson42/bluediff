@@ -283,5 +283,5 @@ test('structures, enumerations and data assets in real projects', () => {
   expect(keys.every((k) => k.startsWith('added DefaultKeyMappings.Mappings[12].'))).toBe(true);
   // One widget of the list went from the second place to the last: the others are not changed.
   const ui = show(diffModels(load('5.5_DA_UI'), load('5.6_DA_UI')), 'Settings');
-  expect([...new Set(ui.map((l) => l.replace(/\..*/, '')))]).toEqual(['added AllWidgetData[5]', 'removed AllWidgetData[1]']);
+  expect(ui).toEqual([expect.stringMatching(/^moved AllWidgetData\[1\] → AllWidgetData\[5\]/)]);
 });

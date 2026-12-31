@@ -63,7 +63,7 @@ for (const r of [game, lfs]) {
     test('a data table, a data asset, a string table, an actor, a map, a texture, a UI widget, and a kind that is not supported', async ({ page }) => {
       await page.goto(commit(r.repo, r.commits.mesh));
       await expect((await openGraph(page, 'Content/DT_Difficulty.uasset')).locator('tr.removed')).toContainText('Vanilla Difficulty');
-      await expect((await openGraph(page, 'Content/DA_UI.uasset')).locator('tr.added')).toHaveCount(4);
+      await expect((await openGraph(page, 'Content/DA_UI.uasset')).locator('tr.moved')).toHaveCount(1);
       await expect((await openGraph(page, 'Content/ST_Menu.uasset')).locator('tr.added')).toContainText('お気に入り');
       await expect((await openGraph(page, 'Content/__ExternalActors__/Map/0/AB/0Q1ZK3VXJ5.uasset')).locator('tr.changed')).toContainText('Z=95.0');
       await expect((await openGraph(page, 'Content/Stage.umap')).locator('.widget.added')).toHaveCount(1);
