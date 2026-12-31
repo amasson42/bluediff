@@ -159,7 +159,7 @@ export function createViewer(diff: ModelDiff, options: ViewerOptions = {}): HTML
         ...links.map((l) => el('li', {}, `Link ${l.state}: ${linkText(graph, l)}`)),
         ...(node.moved ? [el('li', {}, 'Moved or resized')] : [])));
     }
-    const rows = node.pins.map(({ state, before, after }) => {
+    const rows = node.pins.filter((p) => (p.after ?? p.before)!.type.category !== 'tree').map(({ state, before, after }) => {
       const pin = (after ?? before)!;
       return el('tr', { className: state }, el('td', {}, sign(state)), el('td', {}, pinName(pin) || (pin.output ? 'Output' : 'Input')), el('td', {}, pin.output ? 'out' : 'in'), el('td', {}, pin.type.display),
         el('td', {}, ...values(before?.default, after?.default)));

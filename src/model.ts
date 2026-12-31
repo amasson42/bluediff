@@ -97,7 +97,7 @@ export interface Row {
 
 export type GraphKind =
   | 'event' | 'function' | 'macro' | 'interface' | 'delegate' | 'collapsed'
-  | 'animation' | 'stateMachine' | 'state' | 'transition' | 'material' | 'other';
+  | 'animation' | 'stateMachine' | 'state' | 'transition' | 'material' | 'behaviorTree' | 'other';
 
 export interface Graph {
   id: string;

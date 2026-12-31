@@ -219,6 +219,10 @@ export function diffNode(id: string, before: Node | undefined, after: Node | und
   // The title comes from the settings: only say it when nothing else explains the new title. The title of a transition has the names of its states.
   if (!changes.length && !free) compare('Title', before.title, after.title);
   for (const pin of pins) changes.push(...pinChanges(pin));
+  // Decorators run in this order.
+  const kept = pins.filter((pin) => pin.before && pin.after?.type.category === 'part');
+  const order = (place: (pin: PinDiff) => number) => [...kept].sort((a, b) => place(a) - place(b)).map((pin) => pinName(pin.after!)).join('\n');
+  compare('Order', order((pin) => before.pins.indexOf(pin.before!)), order((pin) => after.pins.indexOf(pin.after!)));
 
   // The editor places a transition between its two states: it moves with them.
   const moved = !free && (before.x !== after.x || before.y !== after.y || before.width !== after.width || before.height !== after.height);
@@ -277,7 +281,8 @@ function pinChanges({ before, after }: PinDiff): Change[] {
   const pin = (after ?? before)!;
   const name = pinName(pin);
   const key = pinKey((before ?? pin).id);
-  if (!before || !after) return [{ key, label: `${pin.hidden ? 'Hidden pin' : 'Pin'} ${after ? 'added' : 'removed'}`, [after ? 'after' : 'before']: name }];
+  const word = pin.type.category === 'part' ? 'Part' : pin.hidden ? 'Hidden pin' : 'Pin';
+  if (!before || !after) return [{ key, label: `${word} ${after ? 'added' : 'removed'}`, [after ? 'after' : 'before']: name }];
 
   const hidden = before.hidden && after.hidden;
   const out: Change[] = [];

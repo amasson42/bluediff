@@ -131,6 +131,8 @@ pub enum GraphKind {
     /// The rule of a transition between two states.
     Transition,
     Material,
+    /// Each node is under the one that runs it.
+    BehaviorTree,
     Other,
 }
 

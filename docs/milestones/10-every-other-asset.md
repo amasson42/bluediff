@@ -6,7 +6,7 @@
 
 - [x] Actors of a level saved in a file each: label, level, place and settings, with a table for each component
 - [x] Textures: both pictures, what is different between them, and the settings
-- [ ] Behavior trees: graph, with decorators, services and the settings of each task
+- [x] Behavior trees and environment queries: graph, with decorators, services, tests and the settings of each task
 - [ ] State trees: the states, with their tasks, conditions and transitions
 - [ ] Animation montages, blend spaces and other compositions: sections, notifies and samples
 - [ ] Control rigs: graph

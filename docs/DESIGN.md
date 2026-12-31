@@ -77,6 +77,7 @@ The parser stays at a fixed version. It passed its first test on 74 public Bluep
 | Data assets, structs, enums, curves, curve tables, string tables | Table diff | Milestone 9 |
 | Actors of a level that are saved in a file each | Table diff | Milestone 10 |
 | Textures | Before and after image | Milestone 10 |
+| Behavior trees, environment queries | Graph from top to bottom. Decorators, services and tests are rows of their node | Milestone 10 |
 | Maps and anything else | See the [list](milestones/10-every-other-asset.md) | Milestone 10 |
 
 - v0 supports files saved by Unreal Engine 5.0 to 5.9.

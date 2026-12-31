@@ -452,6 +452,28 @@ fn textures() {
     assert!(table(&new, "Settings").contains(&vec!["Source.SizeX", "1024"]));
 }
 
+#[test]
+fn behavior_trees() {
+    let m = load("5.2_BT_Enemy.uasset");
+    let graph = &m.graphs[0];
+    assert_eq!((m.class.as_str(), graph.name.as_str(), graph.nodes.len()), ("BehaviorTree", "Behavior Tree", 10));
+    // The name that somebody gave to the task, then what it is.
+    let node = |title: &str| graph.nodes.iter().find(|n| n.title == title).unwrap();
+    assert_eq!(node("Rotate to Player").subtitle, "Rotate to Face BB Entry");
+    // Decorators and services are inside a node, with their settings.
+    let chase = node("Chase Player");
+    let parts: Vec<_> = chase.pins.iter().filter(|p| p.r#type.category == "part").map(|p| (p.name.as_str(), p.default.as_str())).collect();
+    assert_eq!(parts[0], ("Decorator: Has Line of Sight?", "BlackboardKey.SelectedKeyName: HasLineOfSight\nFlowAbortMode: EBTFlowAbortMode::Both"));
+    assert_eq!(parts[1].0, "Service: BTS Update Chasing");
+    // One link up, two down.
+    assert_eq!(chase.pins.iter().filter(|p| p.r#type.category == "tree").map(|p| p.links.len()).sum::<usize>(), 3);
+
+    let m = load("5.3_EQ_FindFleeLocation.uasset");
+    let donut = m.graphs[0].nodes.iter().find(|n| n.title == "Donut").unwrap();
+    assert!(donut.properties.iter().any(|p| p.name == "OuterRadius.DefaultValue" && p.value == "2500.0"));
+    assert_eq!(donut.pins.iter().filter(|p| p.name.starts_with("Test: ")).count(), 3);
+}
+
 /// Settings that the parser could not read would show as "<undecoded …>".
 #[test]
 fn every_value_is_read() {

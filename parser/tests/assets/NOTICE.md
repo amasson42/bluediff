@@ -5,13 +5,16 @@ These files come from public projects and keep their own licenses. The number in
 | Files | Source | License |
 | --- | --- | --- |
 | `*_BP_Actor_Empty`, `5.0_BP_Actor_Simple`, `5.7_Actor`, `5.9_BP_Actor_Default_Variables` (`.uasset` and `.txt`) | [blueprintue/uasset-reader-js](https://github.com/blueprintue/uasset-reader-js) | MIT, Copyright (c) 2023 blueprintUE |
+| `4.27_BT_Enemy1`, `4.27_BT_Enemy1_v1` | [gerlogu/BulletHellEditor](https://github.com/gerlogu/BulletHellEditor) | MIT, Copyright (c) 2022 Germán López Gutiérrez |
 | `4.27_Redirector` (`BT_Dialogue` in the project) | [gerlogu/GraphDialogueSystem](https://github.com/gerlogu/GraphDialogueSystem) | MIT, Copyright (c) 2022 Germán López |
 | `5.0_BP_Arduino_Comm`, `5.1_BP_SerialCom` (`BP_SerialCom_v4_UE510` in the project) | [videofeedback/Unreal_Engine_SerialCOM_Plugin](https://github.com/videofeedback/Unreal_Engine_SerialCOM_Plugin) | MIT, Copyright (c) 2015 v1 FusionLabz/Gryzly32 (UE4Duino), 2017-2020 v2 Rodrigo Villani Pereira (UE4Duino), 2021-2022 v3 Ramiro Montes De Oca (SerialCOM) fork of (UE4Duino 2.2.5), 2022 v4 Ramiro Montes De Oca (SerialCOM) |
 | `5.0_wbp_FeatureID` | [Esri/arcgis-maps-sdk-unreal-engine-samples](https://github.com/Esri/arcgis-maps-sdk-unreal-engine-samples) | Apache-2.0 |
 | `5.0_JapaneseMapleLeafCurveBase` | [EmbarrassingMoment/ProceduralDrawingMaterialSamples](https://github.com/EmbarrassingMoment/ProceduralDrawingMaterialSamples) | MIT, Copyright (c) 2022 EmbarrassingMoment(くろれきし) |
 | `5.1_ABP_Bomber`, `5.2_ABP_Bomber`, `5.5_DA_UI`, `5.6_DA_UI`, `5.5_WBP_HUD`, `5.7_DT_GameDifficulty`, `5.7_MI_Bomb_Blue`, and the `_v1` of the last three | [JanSeliv/Bomber](https://github.com/JanSeliv/Bomber) | MIT, Copyright (c) Yevhenii Selivanov |
+| `5.2_BT_Enemy` | [BenPyton/DungeonExample](https://github.com/BenPyton/DungeonExample) | CC0-1.0 |
 | `5.2_BP_Enemy`, `5.2_M_Background`, `5.2_MI_Background` | [YspCoder/PixelAdventure2D-UE5](https://github.com/YspCoder/PixelAdventure2D-UE5) | CC0-1.0 |
 | `5.3_ABP_Boss` | [M-U-T-E/basic-action-combat-proto](https://github.com/M-U-T-E/basic-action-combat-proto) | MIT, Copyright (c) 2026 mute. |
+| `5.3_EQ_FindFleeLocation` | [rolandsarosy/unreal-engine-cpp-multiplayer-course](https://github.com/rolandsarosy/unreal-engine-cpp-multiplayer-course) | MIT, Copyright (c) 2024 Roland Sárosy |
 | `5.3_GameplayLevelsDataTableBP`, `5.3_Sedan_TorqueCurve` | [ScrappyCocco/UETrafficGame](https://github.com/ScrappyCocco/UETrafficGame) | MIT, Copyright (c) 2023 Michele |
 | `5.3_Helm_BP`, `5.5_Helm_BP` | [MarcedForLife/UnrealBPInspect](https://github.com/MarcedForLife/UnrealBPInspect) | Apache-2.0 |
 | `5.3_W_MainHud` | [baghelsachin47/EndlessRunner](https://github.com/baghelsachin47/EndlessRunner) | Apache-2.0 |

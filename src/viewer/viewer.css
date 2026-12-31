@@ -111,6 +111,7 @@ text { fill: var(--text); font: 12px system-ui, sans-serif; }
 .link { fill: none; stroke: var(--c); stroke-width: 2; pointer-events: none; } .link.t-exec { stroke-width: 3; }
 .link.added { stroke: var(--added); stroke-width: 4; } .link.removed { stroke: var(--removed); stroke-width: 4; stroke-dasharray: 8 5; }
 .pin, .link, .dot { --c: light-dark(#59636e, #a8b0b9); }
+.pin.part { stroke: none; fill: var(--c); } .part.decorator { --c: light-dark(#1f5f99, #5fa8e8); } .part.service { --c: light-dark(#2f8f5b, #4fd08c); } .part.test { --c: light-dark(#8b3fc7, #ca82ff); }
 .t-exec { --c: light-dark(#24292f, #fff); } .t-bool { --c: light-dark(#950000, #d13b3b); } .t-byte { --c: light-dark(#006e65, #00a396); }
 .t-int { --c: light-dark(#0d8a6a, #1fe3af); } .t-int64 { --c: light-dark(#4a8a5c, #ace3af); } .t-real { --c: light-dark(#4d8a12, #9efa44); }
 .t-name { --c: light-dark(#8b3fc7, #ca82ff); } .t-string { --c: light-dark(#c2009f, #ff33d9); } .t-text { --c: light-dark(#b04474, #e27ca6); }

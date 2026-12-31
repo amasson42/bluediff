@@ -245,6 +245,7 @@ function layoutNode(diff: NodeDiff, node: Node, side: Side): NodeBox {
     // Compact nodes do not name their pins.
     if (value && shape === 'compact') value.under = false;
     if (value?.under) drawn.height = value.height + UNDER + 6;
+    if (pin.type.category === 'tree') drawn.height = 0;
     // The editor draws this pin of events in the corner of the title.
     if (shape === 'normal' && pin.output && pin.name === 'OutputDelegate') corner = drawn;
     else visible.push(drawn);
@@ -258,12 +259,14 @@ function layoutNode(diff: NodeDiff, node: Node, side: Side): NodeBox {
     return box;
   }
 
-  const inputs = visible.filter((p) => !p.pin.output);
-  const outputs = visible.filter((p) => p.pin.output);
+  // Nodes of trees are linked from top to bottom.
+  const vertical = visible.filter((p) => p.pin.type.category === 'tree');
+  const inputs = visible.filter((p) => !p.pin.output && !vertical.includes(p));
+  const outputs = visible.filter((p) => p.pin.output && !vertical.includes(p));
   if (shape === 'compact') {
     box.title = SYMBOLS.find(([pattern]) => pattern.test(node.title))?.[1] ?? cut(node.title, 24);
   } else {
-    for (const p of visible) p.label = labelOf(p.pin, node);
+    for (const p of [...inputs, ...outputs]) p.label = labelOf(p.pin, node);
   }
   if (shape === 'normal') {
     box.subtitle = cut(node.subtitle ?? '', 60);
@@ -284,7 +287,7 @@ function layoutNode(diff: NodeDiff, node: Node, side: Side): NodeBox {
     : Math.max(body + 24, titleWidth, measure(box.subtitle, FONT.small) + 2 * PAD, 112);
   box.width = Math.ceil(box.width / 16) * 16;
   const rows = (pins: PinBox[]) => pins.reduce((sum, p) => sum + p.height, 0);
-  box.height = box.header + Math.max(rows(inputs), rows(outputs), ROW) + box.notes.length * 18 + 8;
+  box.height = box.header + Math.max(rows(inputs), rows(outputs), vertical.length ? 0 : ROW) + box.notes.length * 18 + 8;
 
   const place = (pins: PinBox[], x: number) => {
     let top = box.y + box.header + 4;
@@ -293,7 +296,8 @@ function layoutNode(diff: NodeDiff, node: Node, side: Side): NodeBox {
   place(inputs, box.x + PAD + 2);
   place(outputs, box.x + box.width - PAD - 2);
   if (corner) (corner.x = box.x + box.width - PAD - 4), (corner.y = box.y + 14);
-  box.pins = [...(corner ? [corner] : []), ...inputs, ...outputs];
+  for (const p of vertical) (p.x = box.x + box.width / 2), (p.y = p.pin.output ? box.y + box.height : box.y);
+  box.pins = [...(corner ? [corner] : []), ...inputs, ...outputs, ...vertical];
   return box;
 }
 
@@ -311,7 +315,7 @@ function labelOf(pin: Pin, node: Node): string {
   if (node.class === 'K2Node_VariableSet' && pin.name === 'Output_Get') return '';
   // The editor does not name the main white pins.
   if (pin.type.category === 'exec' && /^(execute|then)$/i.test(pin.name)) return '';
-  return cut(pinName(pin), 32);
+  return cut(pinName(pin), pin.type.category === 'part' ? 70 : 32);
 }
 
 /** The colour of "(R=1.0,G=0.5,B=0.0,A=1.0)", for the browser. The two types of Unreal do not count in the same way. */
@@ -363,7 +367,7 @@ function valueOf(diff: PinDiff, pin: Pin, linked: boolean, side: Side): ValueBox
       else x += size.width + 4;
       return part;
     });
-    return { parts, width, height, full, under: !!pinName(pin) && ['string', 'text', 'name'].includes(pin.type.category) && looks.some((look) => look.kind === 'text') };
+    return { parts, width, height, full, under: !!pinName(pin) && ['string', 'text', 'name', 'part'].includes(pin.type.category) && looks.some((look) => look.kind === 'text') };
   };
   if (side === 'both' && diff.ours && after && sameValue(diff.ours.default) !== sameValue(after.default)) {
     const text = (line: string): Look => ({ kind: 'text', lines: [line] });

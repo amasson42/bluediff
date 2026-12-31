@@ -457,6 +457,29 @@ test('shows both pictures of a texture, and what is different', async ({ page })
   expect(color).toBeGreaterThan(0);
 });
 
+test('behavior trees: links from top to bottom, and what is inside a node', async ({ page }) => {
+  await open(page, '4.27_BT_Enemy1_v1.uasset', '4.27_BT_Enemy1.uasset');
+  await expect(page.locator('.summary')).toContainText('BehaviorTree');
+  const box = async (name: string) => (await page.locator('.node', { hasText: name }).first().boundingBox())!;
+  const link = (await page.locator('.link.t-tree').first().boundingBox())!;
+  const root = await box('Root');
+  expect(Math.abs(link.y - root.y - root.height)).toBeLessThan(10);
+  await page.getByRole('button', { name: 'Clear' }).click();
+
+  const tree = load('5.2_BT_Enemy');
+  const changed = structuredClone(tree);
+  const chase = changed.graphs[0]!.nodes.find((n) => n.title === 'Chase Player')!;
+  const parts = chase.pins.filter((p) => p.type.category === 'part');
+  parts[0]!.default = parts[0]!.default!.replace('Both', 'Self');
+  chase.pins = [...chase.pins.filter((p) => !parts.includes(p)), ...parts.reverse()];
+  await fakeModels(page, tree, changed);
+  await choose(page, ...notification);
+  await expect(page.locator('.node.changed')).toHaveCount(2);
+  await page.locator('.node.changed').first().click();
+  await expect(page.locator('.details')).toContainText('Order: ');
+  await expect(page.locator('.details')).toContainText('EBTFlowAbortMode::Self');
+});
+
 test('lists in a cell, and an asset that is empty', async ({ page }) => {
   const asset = (value: string) => ({ ...load('5.4_DA_Sword'), tables: [{ title: 'Settings', columns: ['Name', 'Value'], rows: [{ id: 'Tags', cells: ['Tags', value] }] }] });
   await fakeModels(page, asset('Red\nGreen'), asset('Red\nBlue\nGreen'));

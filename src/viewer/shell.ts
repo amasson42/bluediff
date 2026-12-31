@@ -19,7 +19,7 @@ const SIGNS: Record<State, string> = { added: '+', removed: '−', changed: '≠
 export const WORDS: Record<State, string> = { added: 'added', removed: 'removed', changed: 'changed', moved: 'moved', same: '' };
 export const KINDS: Record<GraphDiff['kind'], string> = {
   event: 'events', function: 'function', macro: 'macro', interface: 'interface', delegate: 'dispatcher', collapsed: 'collapsed',
-  animation: 'animation', stateMachine: 'state machine', state: 'state', transition: 'transition', material: 'material', other: 'graph',
+  animation: 'animation', stateMachine: 'state machine', state: 'state', transition: 'transition', material: 'material', behaviorTree: 'behavior tree', other: 'graph',
 };
 /** Rows that did not change are shown in parts: a table can have thousands. */
 const ROWS = 200;

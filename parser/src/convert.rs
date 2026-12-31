@@ -12,7 +12,7 @@ use rust_uasset::versions::ue5;
 
 use crate::ReadError;
 use crate::model::*;
-use crate::{actor, data, image, material, names, table, widget};
+use crate::{actor, data, editor_graph, image, material, names, table, widget};
 
 /// Node settings that have their own field in the model, or that only describe the editor window.
 const NODE_NOISE: &[&str] = &[
@@ -49,6 +49,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         .or_else(|| find(&|o| is_blueprint_class(&o.class)))
         .or_else(|| find(&|o| material::is_material(&o.class) || table::rows(o).is_some()))
         .or_else(|| find(&image::is_texture))
+        .or_else(|| find(&|o| editor_graph::find(&src, o).is_some()))
         .or_else(|| find(&|o| data::is_data(&src, o)))
         .ok_or_else(|| ReadError::new("not_supported", unsupported(&src)))?;
     if pkg.uses_unversioned_properties() || pkg.is_filter_editor_only() {
@@ -74,6 +75,8 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         Content { tables: table::tables(&src, main), ..Default::default() }
     } else if material::is_material(&main.class) {
         Content { graphs: material::graphs(&src, main), tables: material::tables(&src, main), ..Default::default() }
+    } else if let Some(graph) = editor_graph::find(&src, main) {
+        Content { graphs: src.graphs_of(vec![graph], &mut warnings), tables: editor_graph::tables(&src, main), ..Default::default() }
     } else if image::is_texture(main) {
         let picture = image::of(&src, main);
         notes.extend(image::note(picture.as_ref()));
@@ -371,6 +374,11 @@ impl<'a> Source<'a> {
             let list = objects(i.as_struct().and_then(|s| s.get("Graphs")));
             found.extend(list.into_iter().map(|i| (i, GraphKind::Interface)));
         }
+        self.graphs_of(found, warnings)
+    }
+
+    /// These graphs, and all that are inside them.
+    fn graphs_of(&self, mut found: Vec<(i32, GraphKind)>, warnings: &mut Vec<String>) -> Vec<Graph> {
         // Nested graphs are not in these lists: they belong to a node.
         let mut known: HashSet<i32> = found.iter().map(|(i, _)| *i).collect();
         for o in &self.asset.objects {
@@ -466,12 +474,15 @@ impl<'a> Source<'a> {
                 Some(s) if !s.ends_with("Enabled") => s.rsplit("::").next().unwrap_or(s).to_string(),
                 _ => String::new(),
             },
-            pins: n.pins().iter().map(|p| self.pin(p)).collect(),
+            pins: editor_graph::pins(self, n, n.pins().iter().map(|p| self.pin(p)).collect()),
             properties: self.node_settings(n),
         }
     }
 
     fn node_settings(&self, n: &Object) -> Vec<Entry> {
+        if let Some(settings) = editor_graph::settings(self, n) {
+            return settings;
+        }
         if !n.class.starts_with("AnimGraphNode_") {
             return self.entries(&n.properties, |name| NODE_NOISE.contains(&name));
         }
@@ -537,6 +548,9 @@ impl<'a> Source<'a> {
 
     /// Title, and the second line that says what the node works on.
     fn title(&self, n: &Object) -> (String, String) {
+        if let Some(title) = editor_graph::title(self, n) {
+            return title;
+        }
         let text = |name: &str| self.text(n.prop(name));
         let object = |name: &str| names::class(&n.prop(name).and_then(|v| v.as_object()).map(|i| self.name(i)).unwrap_or_default()).to_string();
         let member = |name: &str| -> (String, String) {

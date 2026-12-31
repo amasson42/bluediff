@@ -116,6 +116,9 @@ function headerKind({ node, shape }: NodeBox): string {
     if (/^Material$|Function(Input|Output)$/.test(node.class)) return 'entry';
     return /Texture/.test(node.class) ? 'call' : /Parameter$/.test(node.class) ? 'pure' : 'flow';
   }
+  if (/^BehaviorTree|^EnvironmentQuery/.test(node.class)) {
+    return /_Root$/.test(node.class) ? 'entry' : /Task$/.test(node.class) ? 'event' : /_Composite|_Option$/.test(node.class) ? 'flow' : 'call';
+  }
   if (/Event|InputAction|InputKey/.test(node.class)) return 'event';
   if (/FunctionEntry|FunctionResult|Tunnel/.test(node.class)) return 'entry';
   if (node.pins.some((p) => p.type.category === 'exec')) return /Call|VariableSet/.test(node.class) ? 'call' : 'flow';
@@ -124,15 +127,21 @@ function headerKind({ node, shape }: NodeBox): string {
 
 function drawPin(g: SVGGElement, box: NodeBox, p: PinBox) {
   const { x, y, pin } = p;
+  const { category } = pin.type;
+  if (category === 'tree') {
+    g.append(svg('rect', { class: 'pin t-tree linked', x: x - 24, y: y - 3, width: 48, height: 6, rx: 3 }));
+    return;
+  }
   const out = pin.output;
   const corner = out && y < box.y + box.header;
   if (p.diff.state !== 'same' && !corner) {
-    const width = Math.min(Math.max(box.width / 2, contentWidth(p) + 28), box.width) - 1;
+    const width = (category === 'part' ? box.width : Math.min(Math.max(box.width / 2, contentWidth(p) + 28), box.width)) - 1;
     g.append(svg('rect', { class: `pin-mark ${p.diff.state} ${byClass(p.diff.who)}`, x: out ? box.x + box.width - width - 1 : box.x + 1, y: y - p.height / 2 + 1, width, height: p.height - 2, rx: 3 }));
   }
   const linked = pin.links?.length ? 'linked' : '';
-  const classes = `pin ${categoryClass(pin.type.category)} ${linked}`;
-  if (pin.type.category === 'exec') g.append(svg('path', { class: classes, d: `M${x - 5} ${y - 5}h5l5 5l-5 5h-5Z` }));
+  const classes = `pin ${categoryClass(category)} ${linked}`;
+  if (category === 'part') g.append(svg('rect', { class: `${classes} ${pin.type.subCategory ?? ''}`, x: x - 3, y: y - p.height / 2 + 5, width: 4, height: p.height - 10, rx: 2 }));
+  else if (category === 'exec') g.append(svg('path', { class: classes, d: `M${x - 5} ${y - 5}h5l5 5l-5 5h-5Z` }));
   else if (corner) g.append(svg('rect', { class: classes, x: x - 4, y: y - 4, width: 8, height: 8, rx: 1 }));
   else if (pin.type.container) g.append(svg('rect', { class: classes, x: x - 5, y: y - 5, width: 10, height: 10, rx: 2 }));
   else g.append(svg('circle', { class: classes, cx: x, cy: y, r: 5 }));
@@ -171,6 +180,13 @@ function drawLink(link: LinkDiff, nodes: Map<string, DrawnNode>): DrawnLink | un
   const from = endOf(link.from, nodes);
   const to = endOf(link.to, nodes);
   if (!from || !to) return undefined;
+  if (link.from.pin.type.category === 'tree') {
+    const reach = 20 + Math.abs(to.y - from.y) * 0.4;
+    return {
+      box: { x: Math.min(from.x, to.x) - 1, y: Math.min(from.y, to.y - reach), width: Math.abs(to.x - from.x) + 2, height: Math.abs(to.y - from.y) + 2 * reach },
+      element: svg('path', { class: `link ${link.state} t-tree ${byClass(link.who)}`, d: `M${from.x} ${from.y}C${from.x} ${from.y + reach} ${to.x} ${to.y - reach} ${to.x} ${to.y}` }),
+    };
+  }
   // Like the editor: links that go backwards make a wider turn.
   const back = to.x < from.x;
   const reach = Math.min(back ? 220 : 400, 24 + Math.abs(to.x - from.x) * 0.5 + (back ? Math.abs(to.y - from.y) * 0.3 : 0));
@@ -213,7 +229,7 @@ function endOf(end: LinkEnd, nodes: Map<string, DrawnNode>): { x: number; y: num
   if (!box) return undefined;
   const pin = box.pins.find((p) => p.diff.before === end.pin || p.diff.after === end.pin);
   if (!pin) return undefined;
-  if (box.shape === 'knot') return pin;
+  if (box.shape === 'knot' || end.pin.type.category === 'tree') return pin;
   return { x: pin.x + (end.pin.output ? 5 : -5), y: pin.y };
 }
 
