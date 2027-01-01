@@ -182,9 +182,11 @@ The value of a structure is one setting on a node, and one cell in a data table.
 
 ## Forge integration
 
-Everything that depends on a forge is in an adapter with four jobs: find the changed files in the page, find the two versions, download them, and choose where the viewer goes. It can also say which files are in conflict, and give all changed files when the page only loads a part of them. The [adapter guide](ADAPTERS.md) explains how to write one.
+Everything that depends on a forge is in an adapter with four jobs: find the changed files in the page, find the two versions, download them, and choose where the viewer goes. It can also say which files are in conflict, give all changed files when the page only loads a part of them, and download another file of the same commit. The [adapter guide](ADAPTERS.md) explains how to write one.
 
 **Conflicts.** The list of changed files of a pull request also holds the files in conflict, so their "Conflict" button is there, next to "Graph". The forge already knows which files collide, so the script asks it instead of comparing files itself. The third version is the newest one of the target branch.
+
+**Names of enumerations.** An asset stores the value of an enumeration made in the editor as "E_Color::NewEnumerator1", and the package of the enumeration, "/Game/Data/E_Color". The name that people see is only in the file of the enumeration. The script finds that file from the path of the asset and its own package, which share the folder of the content, and downloads it as it is in the new version. If it is not there, or takes more than 5 seconds, the internal name stays.
 
 There are two ways to run it, with the same code: files installed in the forge, or a browser extension.
 
@@ -212,6 +214,8 @@ The download address of a pull request needs the full ID of each version, and th
 **First commits of a pull request.** `/files/{commit}` compares with the merge base, which the page does not name. The diff of the whole pull request starts there too, so the script takes the old version from it. A file that is not in that diff is the same at both ends of the pull request, so the script takes it from the last commit. This view exists in Forgejo and in Gitea 1.21 to 1.23.
 
 **Compare pages.** The address only has names, and a branch can move, so the script takes the commits from the page. Gitea, and Forgejo before 13, link to both above the list of commits. Forgejo from 11 has both in the address of "Download diff file". For `a...b`, the first one is the common ancestor, which is what the forge compares. If neither is there, there is no button. When a pull request between the two branches exists, Gitea shows a link to it in place of the files.
+
+**The page of one file** (`/src/branch/`, `/src/tag/` or `/src/commit/`). It shows one version. The path and the commit come from its "Permalink", because a branch can move, and because its name can have slashes. Newer versions have a tree of files on the left, which changes the page without loading it, so the script reads them again each time the page changes.
 
 **Conflicts.** The first tab of a pull request lists the files in conflict, in every version. The script reads it once, when the page has a changed asset. The target branch is the link in the title of the pull request that has the ID `branch_target`, and `/media/branch/{branch}/{path}` gives its version. The forge names one common ancestor. When there are several, its pages do not say it, so the script cannot either.
 
@@ -243,6 +247,7 @@ One adapter covers two page designs. The newest versions say in each file's box 
 | Commit | The API gives the parent |
 | Merge request | The commits are in the page, or in the API's list of versions. They are the last common commit and the head |
 | One commit, one version or two versions of a merge request | From the address |
+| One file (`/-/blob/`) | One version, at the commit that its "Permalink" names |
 | Two branches, tags or commits (`/-/compare/`) | The API gives the commits of both names and their common ancestor. The script asks when the files appear, then checks that the new commit is the one the page shows |
 
 **Comparing with a fork.** The API only finds the common ancestor of two commits of the same project. For a fork, the script takes the commits that only the new version has, and those they start from. It uses one of these if the original project has them all and it comes after all the others. If not, it shows a message and no graph.

@@ -27,7 +27,7 @@
 
 ## Limits
 
-- The value of an enumeration made in the editor is stored by its internal name, such as `NewEnumerator1`. The name that people see is only in the file of the enumeration, so other assets show the internal one.
+- The value of an enumeration made in the editor is stored by its internal name, such as `NewEnumerator1`. The name that people see is only in the file of the enumeration. In a forge, other assets take it [from there](12-find-your-way.md#limits). On the page where files are dropped, they show the internal one.
 - A setting equal to the default of its class is not in the file, so it is not in the table. When it goes back to the default, it shows as removed.
 - Another order of the fields of a structure, or of the rows of a table, is not shown.
 - Bluediff cannot know that a class of a project is a data asset. It shows any asset that only has settings that it can read in full.

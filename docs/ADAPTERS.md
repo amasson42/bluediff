@@ -17,7 +17,7 @@ The parser must be built first: see [the README](../README.md#build-without-dock
 
 ## Write the adapter
 
-Copy the example to `src/forge/`, and add it to [adapters.ts](../src/forge/adapters.ts). It answers four questions, and two more that are optional, described in [adapter.ts](../src/forge/adapter.ts):
+Copy the example to `src/forge/`, and add it to [adapters.ts](../src/forge/adapters.ts). It answers four questions, and three more that are optional, described in [adapter.ts](../src/forge/adapter.ts):
 
 1. **Is this one of my pages?** Answer `undefined` for any other page, and be strict: the script runs on every page of the site. An address of one forge can look like one of another.
 2. **What do small buttons look like?** `buttonClass` holds the forge's own CSS classes.
@@ -25,6 +25,9 @@ Copy the example to `src/forge/`, and add it to [adapters.ts](../src/forge/adapt
 4. **What are the two versions?** `versions()` downloads them.
 5. **Which files are in conflict?** `conflicts()` gives their paths, as the forge itself says. It is asked once for each page, so one request is fine. `conflict()` downloads the two versions, and the one of the target branch. Without these two, there is no "Conflict" button.
 6. **Which files changed, also those that the page has not loaded?** `all()` gives their paths, for the list of all assets. `versions()` must then work without `box`. Only needed when the forge loads a long page in parts.
+7. **What does another file of the same commit contain?** `beside()` downloads it, by its path. Bluediff uses it for the names of the values of enumerations, which only the enumeration's own file has. Without it, they show as "NewEnumerator1".
+
+A page that shows one file, without a change, works too: `versions()` then only gives `after`.
 
 ## Find the right versions
 

@@ -130,6 +130,8 @@ async function fill(repo, lfs) {
   await put('Content/__ExternalActors__/Map/0/AB/0Q1ZK3VXJ5.uasset', '5.8_PlayerStart_v1');
   await put('Content/Stage.umap', '5.8_L_KPS_Stage_v1.umap');
   await put('Content/T_Checker.uasset', '5.4_T_UVChecker_v1');
+  // What the sword calls "NewEnumerator0" has its name in this file. It is another enumeration of the same project, at the place of the real one.
+  await put('Content/Blueprint/Inventory/DataType/E_InventoryItemType.uasset', '5.4_E_DamageType');
   const root = commit('First');
 
   await put('Content/WBP_HomeScreen.uasset', '5.8_WBP_HomeScreen_v3');
@@ -158,6 +160,7 @@ async function fill(repo, lfs) {
   await put('Content/__ExternalActors__/Map/0/AB/0Q1ZK3VXJ5.uasset', '5.8_PlayerStart');
   await put('Content/Stage.umap', '5.8_L_KPS_Stage.umap');
   await put('Content/T_Checker.uasset', '5.4_T_UVChecker');
+  await put('Content/DA_Sword.uasset', '5.4_DA_Sword');
   commits.mesh = commit('Change other kinds of assets');
   write('README.md', '# Changed\n');
   const head = (commits.text = commit('Change the text'));

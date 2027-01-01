@@ -19,7 +19,7 @@ The design is in [DESIGN.md](../DESIGN.md).
 | 9 | [Data assets, structs, enums, curves and string tables](09-data-assets.md) | Before and after tables of assets that hold only data |
 | 10 | [Every other asset](10-every-other-asset.md) | Level actors, textures, AI, effects, sounds, sequences and maps |
 | 11 | [Whole pull requests](11-whole-pull-requests.md) | Inherited components, timelines, physics and IK, a summary of the page, and links to a node |
-| 12 | [Find your way in a big change](12-find-your-way.md) | Go from change to change, find any text, and see curves as curves |
+| 12 | [Find your way in a big change](12-find-your-way.md) | Go from change to change, find any text, see curves as curves, and look at a file without a change |
 
 ## How the plan meets each requirement
 
@@ -54,6 +54,8 @@ Every other kind, on about 470 public files and 300 older versions of them. Thos
 Checked on real servers, in private repositories: the last release of each Gitea series from 1.19 to 28.5, and Forgejo 1.21, 7, 10, 11, 13, 15, 16 and 17, in Chromium, Firefox and WebKit. LFS on S3, on S3 with `SERVE_DIRECT`, and a forge under a sub-path, on the newest versions only.
 
 Also on real servers: GitLab 16.11 (extension only), 17.1, 18.11 and 19.7, with files in git, in LFS on disk, and on 19.7 in LFS on S3 and under a sub-path. All in Chromium, and 18.11 and the sub-path also in Firefox and WebKit. The extension in Chromium on these and on Gitea and Forgejo, with a shorter test in Firefox. Compare pages on all of these versions, also between a fork and its original.
+
+The page of a single file, and the names of an enumeration from its own file, on Gitea 1.19 and 28.5, Forgejo 17, and GitLab 17.1 and 19.7, in Chromium, and in the three browsers on the newest Gitea and Forgejo.
 
 Conflicts in a pull request on all of these versions, in Chromium, and in the three browsers on the newest Gitea.
 

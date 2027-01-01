@@ -18,8 +18,11 @@ interface FileData extends Paths { diff_refs?: { base_sha: string; head_sha: str
 interface Project { pages: string; api: string }
 interface Compare { from: string; to: string; straight: boolean; fromProject?: string }
 
-/** The commit, merge request or comparison in an address, with what the user chose to compare. */
-export function gitlabPage(path: string, query = ''): { project: string; commit?: string; request?: string; version?: string | null; start?: string | null; list?: string; compare?: Compare } | undefined {
+/** The commit, merge request, comparison or file in an address, with what the user chose to compare. `source` is a branch, a tag or a commit, then the path of the file. */
+export function gitlabPage(path: string, query = ''): { project: string; commit?: string; request?: string; version?: string | null; start?: string | null; list?: string; compare?: Compare; source?: string } | undefined {
+  // A page with a list of files becomes the one of a file without loading.
+  const source = /^(.*?\/[^/]+)\/-\/(?:blob|tree)\/(.+)$/.exec(path);
+  if (source) return { project: source[1]!, source: decodePath(source[2]!) };
   const [, of, from, dots, to] = /^(.*?\/[^/]+)\/-\/compare\/(.+?)(\.\.\.?)(.+)$/.exec(path) ?? [];
   if (of && from && to) {
     const options = new URLSearchParams(query);
@@ -52,9 +55,29 @@ export function gitlab(): Adapter | undefined {
   };
   const json = <T>(address: string) => once(address, () => fresh<T>(address));
 
+  /** The commit and the path of the page of one file. A name of a branch can have slashes, so only the page's own "Permalink" says where the path starts. */
+  const single = () => {
+    const page = here();
+    if (!page?.source) return undefined;
+    const links = [...document.querySelectorAll<HTMLElement>('[data-clipboard-text*="/-/blob/"], a[href*="/-/blob/"]')].map((e) => e.dataset.clipboardText ?? e.getAttribute('href')!);
+    for (const link of [location.href, ...links]) {
+      const { pathname } = new URL(link, location.href);
+      const [, commit, path] = /\/-\/blob\/([0-9a-f]{40,64})\/(.+)$/.exec(pathname) ?? [];
+      // The page can show the next file before it changes the link.
+      if (commit && path && pathname.startsWith(`${page.project}/-/`) && `/${page.source}`.endsWith(`/${decodePath(path)}`)) return { commit, path: decodePath(path) };
+    }
+    return undefined;
+  };
+
   let asked = false;
   const files = () => {
     const out: ChangedFile[] = [];
+    if (here()?.source) {
+      const box = document.querySelector<HTMLElement>('#fileHolder, .blob-content-holder .file-holder');
+      const [actions, body] = [box?.querySelector<HTMLElement>('.file-actions'), box?.querySelector<HTMLElement>('.blob-viewer')];
+      const path = actions && body ? single()?.path : undefined;
+      return box && actions && body && isAsset(path) ? [{ box, actions, body, oldPath: path!, newPath: path! }] : [];
+    }
     const add = (box: HTMLElement, paths: Paths | undefined, actions: string, body: string) => {
       const [top, content] = [box.querySelector<HTMLElement>(actions), box.querySelector<HTMLElement>(body)];
       if (top && content && paths && isAsset(paths.new_path)) out.push({ box, actions: top, body: content, oldPath: paths.old_path, newPath: paths.new_path });
@@ -138,7 +161,7 @@ export function gitlab(): Adapter | undefined {
     for (let i = 1; page?.commit && out.length === (i - 1) * 100; i++) out.push(...(await json<Paths[]>(`${api}/repository/commits/${page.commit}/diff?per_page=100&page=${i}`)));
     return out;
   };
-  const all = async () => (await listed()).map((f) => ({ oldPath: f.old_path, newPath: f.new_path }));
+  const all = async () => here()?.source ? undefined : (await listed()).map((f) => ({ oldPath: f.old_path, newPath: f.new_path }));
 
   /** The old design only shows the new path. The box has its fingerprint for ID. */
   const paths = async (file: Partial<ChangedFile> & FilePaths): Promise<Paths> => {
@@ -158,7 +181,19 @@ export function gitlab(): Adapter | undefined {
     return undefined;
   };
 
+  const beside = async (file: Partial<ChangedFile>, path: string) => {
+    const compare = here()?.compare;
+    const shown = single()?.commit ?? (compare ? await comparison(compare) : ((file.box && fileData(file.box)?.diff_refs?.head_sha) || (await refs())));
+    return at(typeof shown === 'string' ? shown : shown.head, path);
+  };
+
   const versions = async (file: Partial<ChangedFile> & FilePaths): Promise<Versions> => {
+    const alone = single();
+    if (alone) {
+      const after = await at(alone.commit, file.newPath);
+      if (!after) throw notFound();
+      return { after };
+    }
     const data = file.box && fileData(file.box);
     const compare = here()?.compare;
     if (compare) {
@@ -241,7 +276,7 @@ export function gitlab(): Adapter | undefined {
     return !(await Promise.all(starts.map((start) => holds(start, starts, api)))).some(Boolean);
   };
 
-  return { buttonClass: 'gl-button btn btn-default btn-sm', files, all, versions, conflicts, conflict };
+  return { buttonClass: 'gl-button btn btn-default btn-sm', files, all, versions, beside, conflicts, conflict };
 }
 
 function fileData(box: HTMLElement): FileData | undefined {

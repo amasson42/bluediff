@@ -352,7 +352,7 @@ fn structures() {
     assert_eq!((m.class.as_str(), m.tables[0].columns.join(" ").as_str()), ("UserDefinedStruct", "Name Type Default Settings"));
     let fields = table(&m, "Fields");
     assert_eq!(fields[1], ["Inventory Item Quantity", "int", "1", ""]);
-    assert_eq!(fields[2], ["Inventory Item Type", "E_InventoryItemType", "NewEnumerator0", ""]);
+    assert_eq!(fields[2], ["Inventory Item Type", "E_InventoryItemType", "E_InventoryItemType::NewEnumerator0", ""]);
     // The ID stays the same when a field gets another name.
     assert!(m.tables[0].rows.iter().all(|r| r.id.len() == 32));
 }
@@ -382,6 +382,16 @@ fn curves() {
     let m = load("5.4_CT_Damage.uasset");
     assert_eq!(m.tables[0].columns, ["Row", "Interpolation", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
     assert_eq!(table(&m, "Rows")[0][..4], ["Curve", "Linear", "100.0", "200.0"]);
+}
+
+#[test]
+fn enumerations_that_a_file_uses() {
+    let used = |name: &str| load(name).enums;
+    assert_eq!(used("5.4_DA_Sword.uasset"), ["/Game/Blueprint/Inventory/DataType/E_InventoryItemType"]);
+    assert_eq!(used("5.6_DT_Maps.uasset"), ["/Deep_Learning_and_Reinforcement_Learning/Demo_Plugin/Enum/E_RLActionSpace"]);
+    assert!(used("5.4_AC_Combat.uasset").contains(&"/Game/Blueprint/Property/Attack/E_AttackType".into()));
+    assert!(used("5.4_E_DamageType.uasset").is_empty() && used("5.2_BP_Enemy.uasset").is_empty());
+    assert!(table(&load("5.4_S_InventoryItem.uasset"), "Fields").iter().any(|r| r[2] == "E_InventoryItemType::NewEnumerator0"));
 }
 
 #[test]

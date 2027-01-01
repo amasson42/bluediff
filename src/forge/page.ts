@@ -2,6 +2,7 @@
 
 import type { Summary } from '../diff/summary';
 import type { Adapter, ChangedFile, Conflict, Versions } from './adapter';
+import { besides, type Lookup } from './beside';
 import { linkTo, readLink, type Target } from './link';
 import { showList } from './list';
 
@@ -12,7 +13,7 @@ const LATE = 5000;
 
 export interface Viewer {
   /** Downloads what `get` gives, reads it and draws it, then adds the result to `place`. */
-  open(get: () => Promise<Versions | Conflict>, place: HTMLElement, link?: ViewerLink): Promise<void>;
+  open(get: () => Promise<Versions | Conflict>, place: HTMLElement, link?: ViewerLink, lookup?: Lookup): Promise<void>;
   /** Says in a few words what changed. */
   about(get: () => Promise<Versions>): Promise<Summary>;
 }
@@ -98,6 +99,7 @@ function addFile(adapter: Adapter, file: ChangedFile, viewer: Viewer) {
       if (view.holder) return view.show(true);
       const holder = (view.holder = document.createElement('div'));
       holder.className = 'bluediff-holder';
+      holder.style.textAlign = 'start';
       file.body.append(holder);
       view.show(true);
       const message = (text: string) => {
@@ -134,6 +136,8 @@ function addFile(adapter: Adapter, file: ChangedFile, viewer: Viewer) {
         // `hidden` is not enough: the forge's styles set `display` on some of these elements.
         for (const element of file.body.children) if (element instanceof HTMLElement && !holders().includes(element)) element.style.display = graph ? 'none' : '';
         if (view.holder) view.holder.style.display = graph ? '' : 'none';
+        // Some forges put a download link in the middle of a large space.
+        file.body.style.padding = graph ? '0' : '';
         keepOpen(graph);
         button.textContent = graph ? `Hide ${text.toLowerCase()}` : text;
         button.setAttribute('aria-expanded', String(graph));
@@ -144,8 +148,8 @@ function addFile(adapter: Adapter, file: ChangedFile, viewer: Viewer) {
   };
 
   let target: Target | undefined;
-  const graph = addView('Graph', 'Show the changes as graphs', (place) =>
-    viewer.open(() => adapter.versions(file), place, { address: linkTo(location.href, { path: file.newPath }), target }));
+  const graph = addView('Graph', 'Show this file as graphs', (place) =>
+    viewer.open(() => adapter.versions(file), place, { address: linkTo(location.href, { path: file.newPath }), target }, besides(adapter, file)));
   /** Shows what a link asks for, also when the graph is already open somewhere else. */
   const go = async (to: Target) => {
     const { button, show, holder } = graph.view;
@@ -161,7 +165,7 @@ function addFile(adapter: Adapter, file: ChangedFile, viewer: Viewer) {
   };
   void conflicts?.then((paths) => {
     if (removed || !adapter.conflict || !(paths.has(file.newPath) || paths.has(file.oldPath))) return;
-    addView('Conflict', 'Show what both sides changed', (place) => viewer.open(() => adapter.conflict!(file), place));
+    addView('Conflict', 'Show what both sides changed', (place) => viewer.open(() => adapter.conflict!(file), place, undefined, besides(adapter, file)));
   });
 
   const remove = () => {

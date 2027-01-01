@@ -11,3 +11,6 @@ export type FetchReply = { found: boolean } | { error: string; code: DownloadErr
 /** With `about`, the frame draws nothing and only answers with what changed. */
 export type ViewRequest = { versions: Versions | Conflict; theme: 'light' | 'dark'; link?: ViewerLink; about?: boolean };
 export type ViewReply = { error?: string; about?: Summary };
+/** The frame can ask the page script for other files of the repository before it replies. */
+export type FilesRequest = { from: string; packages: string[] };
+export type FilesReply = { files: (Blob | undefined)[] };

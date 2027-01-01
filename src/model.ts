@@ -20,6 +20,8 @@ export interface Model {
   tables?: Table[];
   /** The curves of these tables, to draw above them. */
   curves?: Curve[];
+  /** Packages of the enumerations made in the editor that this file uses. Only their own files have the names that people gave to "NewEnumerator1". */
+  enums?: string[];
   image?: Image;
   /** What people should know about this view, such as what it leaves out. */
   notes?: string[];

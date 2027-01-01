@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { checkLateLink, checkLink, checkList, expect, extension, openGraphIn, seed, test } from '../browser';
+import { checkEnum, checkLateLink, checkLink, checkList, expect, extension, openGraphIn, seed, test } from '../browser';
 
 const { game, lfs, fork } = seed;
 const notification = 'Content/WBP_Notification.uasset';
@@ -87,6 +87,7 @@ for (const r of [game, lfs]) {
       await expect((await openGraph(page, 'Content/Stage.umap')).locator('.widget.added')).toHaveCount(1);
       await expect((await openGraph(page, 'Content/T_Checker.uasset')).locator('figure canvas')).toHaveCount(3);
       await expect((await openGraph(page, 'Content/WBP_HUD.uasset')).locator('.widget.removed')).toHaveCount(21);
+      await checkEnum(await openGraph(page, 'Content/DA_Sword.uasset'));
       const name = 'Content/BT_Old.uasset';
       await openGraph(page, name);
       await expect(file(page, name).getByRole('status')).toHaveText('There is no asset here any more, only a link to its new place: /Game/DialogueSystem/Blueprints/Dialogues/DialogueGraphs/BT_Dialogue_01.BT_Dialogue_01.');
@@ -121,6 +122,37 @@ for (const r of [game, lfs]) {
       await expect(deleted.locator('.pane')).toHaveCount(1);
       const moved = await openGraph(page, 'Content/New/BP_Moved.uasset');
       await expect(moved.locator('.note')).toContainText('No difference');
+      await checkEnum(await openGraph(page, 'Content/DA_Sword.uasset'));
+    });
+
+    test('the page of a file', async ({ page }) => {
+      const box = page.locator('.non-diff-file-content');
+      for (const ref of ['branch/change', `commit/${r.head}`]) {
+        await page.goto(`${r.repo}/src/${ref}/Content/DA_Sword.uasset`);
+        await checkEnum(await openGraphIn(box));
+      }
+      await page.goto(`${r.repo}/src/branch/change/${r.special.split('/').map(encodeURIComponent).join('/')}`);
+      await expect((await openGraphIn(box)).locator('.node')).toHaveCount(83);
+      await box.getByRole('button', { name: 'Hide graph' }).click();
+      await expect(box.getByText(/^View raw$/i)).toBeVisible();
+
+      // New versions have a tree of files, and a click in it does not load a page.
+      await page.goto(`${r.repo}/src/branch/change/Content/WBP_Notification.uasset`);
+      await expect(box.locator('.bluediff-button')).toHaveCount(1);
+      await expect(page.locator('.bluediff-list-button')).toHaveCount(0);
+      const other = page.locator('.repo-view-file-tree-container a', { hasText: 'DA_Sword.uasset' });
+      if (await page.locator('.repo-view-file-tree-container').count()) {
+        await page.evaluate(() => ((window as any).same = true));
+        await other.click();
+        // The address changes first, then the page.
+        await expect(box.locator('a[href*="/src/commit/"][href$="DA_Sword.uasset"]').first()).toBeAttached();
+        await checkEnum(await openGraphIn(box));
+        expect(await page.evaluate(() => (window as any).same)).toBe(true);
+      }
+      // No button on a page without an asset.
+      await page.goto(`${r.repo}/src/branch/change/README.md`);
+      await expect(box).toBeVisible();
+      await expect(page.locator('.bluediff-button')).toHaveCount(0);
     });
 
     test('a file that the page loads later', async ({ page }) => {

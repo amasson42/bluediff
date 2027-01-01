@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { isAsset } from '../../src/forge/adapter';
+import { pathOf } from '../../src/forge/beside';
 import { parseDiff } from '../../src/forge/diff-file';
 import { createHash } from 'node:crypto';
 import { giteaPage } from '../../src/forge/gitea';
@@ -9,6 +10,20 @@ import { blobId } from '../../src/forge/sha1';
 test('knows which files are assets', () => {
   expect(['Content/A.uasset', 'Content/Maps/City.umap', 'B.UASSET'].every(isAsset)).toBe(true);
   expect(['README.md', 'Content/A.uasset.txt', 'umap', 'Content/A.uexp', ''].some(isAsset)).toBe(false);
+});
+
+test('finds the file of another asset of the project', () => {
+  const from = ['/Game/Items/DA_Sword', 'Projects/Demo/Content/Items/DA_Sword.uasset'] as const;
+  expect(pathOf('/Game/Data/E_Color', ...from)).toBe('Projects/Demo/Content/Data/E_Color.uasset');
+  // A repository that only has the content.
+  expect(pathOf('/Game/Data/E_Color', '/Game/Items/DA_Sword', 'Items/DA_Sword.uasset')).toBe('Data/E_Color.uasset');
+  // A file that is not where its package says.
+  expect(pathOf('/Game/Data/E_Color', '/Game/Old/DA_Sword', 'Demo/Content/New/DA_Sword.uasset')).toBe('Demo/Content/Data/E_Color.uasset');
+  expect(pathOf('/Game/Data/E_Color', '/Game/Old/DA_Sword', 'New/DA_Sword.uasset')).toBeUndefined();
+  // A plugin has its own folder, which only its own files show.
+  expect(pathOf('/Tools/Data/E_Color', '/Tools/DA_Sword', 'Plugins/Tools/Content/DA_Sword.uasset')).toBe('Plugins/Tools/Content/Data/E_Color.uasset');
+  expect(pathOf('/Tools/Data/E_Color', ...from)).toBeUndefined();
+  for (const wanted of ['/Game/../../E_Color', '/Game//E_Color', '/Game', 'E_Color', '']) expect(pathOf(wanted, ...from), wanted).toBeUndefined();
 });
 
 test('knows which pages have a diff', () => {
@@ -25,9 +40,11 @@ test('knows which pages have a diff', () => {
     expect(giteaPage(`/me/game/compare/${range}`), range).toEqual({ kind: 'compare', repo: '/me/game' });
   }
   expect(giteaPage('/git/me/game/compare/main...change')).toEqual({ kind: 'compare', repo: '/git/me/game' });
+  for (const path of [`commit/${sha}/a.uasset`, 'branch/main', 'branch/feature/compare/x/a.uasset', 'tag/v1.0..2/a.uasset']) expect(giteaPage(`/git/me/game/src/${path}`), path).toEqual({ kind: 'source', repo: '/git/me/game' });
+  expect(giteaPage('/me/game/compare/src/branch/x')).toEqual({ kind: 'compare', repo: '/me/game' });
   expect(giteaPage(`/git/me/compare/commit/${sha}`)).toEqual({ kind: 'commits', repo: '/git/me/compare', after: sha });
   expect(giteaPage(`/git/me/compare/pulls/12/files/${sha}..${other}`)).toMatchObject({ kind: 'commits', repo: '/git/me/compare' });
-  for (const path of ['/', '/me/game', '/me/game/compare', '/me/game/pulls/12', '/me/game/pulls/12/commits', '/me/game/pulls', `/me/game/wiki/commit/${sha}`, `/me/game/src/commit/${sha}/a.uasset`]) {
+  for (const path of ['/', '/me/game', '/me/game/compare', '/me/game/pulls/12', '/me/game/pulls/12/commits', '/me/game/pulls', `/me/game/wiki/commit/${sha}`]) {
     expect(giteaPage(path), path).toBeUndefined();
   }
 });
@@ -103,6 +120,8 @@ test('recognizes the pages of GitLab', () => {
   // The other tabs: the changes can open later, without a new page.
   expect(gitlabPage('/a/b/-/merge_requests/12')).toMatchObject({ request: '12' });
   expect(gitlabPage('/a/b/-/issues/12')).toBeUndefined();
+  expect(gitlabPage('/a/b/-/blob/feature/x/Content/My%20Map.umap')).toEqual({ project: '/a/b', source: 'feature/x/Content/My Map.umap' });
+  expect(gitlabPage('/a/b/-/blob/x/-/compare/main...y/A.uasset')).toMatchObject({ source: 'x/-/compare/main...y/A.uasset' });
   expect(gitlabPage(`/a/b/commit/${id}`)).toBeUndefined();
   // GitLab's addresses are not Gitea's.
   expect(giteaPage(`/a/b/-/commit/${id}`)).toBeUndefined();

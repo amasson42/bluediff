@@ -12,7 +12,7 @@ const buttons = (page: Page) => page.locator('.bluediff-button', { hasText: 'Gra
 test.beforeEach(({ page }) => page.goto('/tests/adapter/'));
 
 test('adds one button per asset, and opens the graph', async ({ page }) => {
-  await expect(buttons(page)).toHaveCount(5);
+  await expect(buttons(page)).toHaveCount(6);
   await graph(page, 'Content/Changed.uasset').click();
   await expect(box(page, 'Content/Changed.uasset').locator('.node.added')).toHaveCount(3);
   await expect(box(page, 'Content/Changed.uasset').getByText('Binary file')).toBeHidden();
@@ -114,6 +114,14 @@ test('a file in conflict has a second button, with the three versions', async ({
   await expect(gone.locator('.pane')).toHaveCount(2);
 });
 
+test('names the values of an enumeration from its own file', async ({ page }) => {
+  const sword = box(page, 'Content/Sword.uasset');
+  await graph(page, 'Content/Sword.uasset').click();
+  // The enumeration of the pretend forge is another one, with the same internal names.
+  await expect(sword.locator('tr', { hasText: 'E_InventoryItemType::' })).toContainText('E_InventoryItemType::Physical');
+  await expect(sword.getByText('NewEnumerator')).toHaveCount(0);
+});
+
 test('follows a page that changes', async ({ page }) => {
   await graph(page, 'Content/Changed.uasset').click();
   await expect(page.locator('.bluediff .pane')).toHaveCount(2);
@@ -124,7 +132,7 @@ test('follows a page that changes', async ({ page }) => {
     first!.querySelector('b')!.textContent = 'Content/Added.uasset';
   });
   await expect(page.locator('.bluediff')).toHaveCount(0);
-  await expect(buttons(page)).toHaveCount(5);
+  await expect(buttons(page)).toHaveCount(6);
   const reused = page.locator('.change').first();
   await expect(reused.getByText('Binary file')).toBeVisible();
   await reused.getByRole('button', { name: 'Graph', exact: true }).click();
@@ -150,7 +158,7 @@ test('follows a page that changes', async ({ page }) => {
     copy.querySelector('.tools')!.replaceChildren();
     document.body.append(copy);
   });
-  await expect(buttons(page)).toHaveCount(5);
+  await expect(buttons(page)).toHaveCount(6);
 });
 
 /** As when somebody pastes a link in the address of a page that is already open. */
@@ -161,8 +169,8 @@ const asset = (page: Page, path: string) => list(page).locator('.asset', { hasTe
 test('lists all assets, and what changed in them', async ({ page }) => {
   await expect(page.locator('.bluediff-list-button')).toHaveCount(1);
   await page.getByRole('button', { name: 'All assets' }).click();
-  await expect(list(page).getByRole('status')).toHaveText('5 assets');
-  await expect(list(page).locator('.asset')).toHaveCount(5);
+  await expect(list(page).getByRole('status')).toHaveText('6 assets');
+  await expect(list(page).locator('.asset')).toHaveCount(6);
   await expect(asset(page, 'Content/Changed.uasset')).toContainText('WBP_Notification');
   await expect(asset(page, 'Content/Changed.uasset')).toContainText('GetTimeScore: added · Variables: MaxTime, Priority level');
   await expect(asset(page, 'Content/Added.uasset')).toContainText('Blueprint · PaperZDCharacter');
@@ -180,7 +188,7 @@ test('lists all assets, and what changed in them', async ({ page }) => {
 
   // Not read again the second time.
   await page.getByRole('button', { name: 'All assets' }).click();
-  await expect(list(page).getByRole('status')).toHaveText('5 assets', { timeout: 200 });
+  await expect(list(page).getByRole('status')).toHaveText('6 assets', { timeout: 200 });
   await page.keyboard.press('Escape');
   await expect(list(page)).toBeHidden();
 });

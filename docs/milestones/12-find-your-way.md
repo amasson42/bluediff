@@ -11,11 +11,14 @@
 
 ## In the forge
 
-- [ ] The names that people see for the values of an enumeration made in the editor, in place of "NewEnumerator1": they are in the file of the enumeration, which the forge also has
-- [ ] A "Graph" button on the page of a single file, to look at a Blueprint without a change
+- [x] The names that people see for the values of an enumeration made in the editor, in place of "NewEnumerator1": they are in the file of the enumeration, which the forge also has
+- [x] A "Graph" button on the page of a single file, to look at a Blueprint without a change
 
 ## Limits
 
+- The names of an enumeration are found when its file is in the same repository, in the folder that the content of the project or of the same plugin has. In any other case, and on the page where files are dropped, "NewEnumerator1" stays. So do the values of an enumeration of the engine, such as those of Niagara.
+- Both versions of a file get the names that the enumeration has in the new version. A new name is a change of the enumeration, and is shown there.
+- A view has up to 30 enumerations, and waits up to 5 seconds for them.
 - Nodes that only moved are not in the changes that "Next" goes through. The list on the left has them.
 - A table is one place for "Next", with its changed rows first.
 - An item that moved and also changed still shows as removed and added. So does any item that moved, in the view of a conflict.

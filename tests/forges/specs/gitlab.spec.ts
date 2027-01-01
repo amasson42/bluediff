@@ -3,7 +3,7 @@
 import type { Page } from '@playwright/test';
 import { linkTo } from '../../../src/forge/link';
 import { sha1 } from '../../../src/forge/sha1';
-import { checkLink, checkList, expect, extension, openGraphIn, seed, test } from '../browser';
+import { checkEnum, checkLink, checkList, expect, extension, openGraphIn, seed, test } from '../browser';
 
 const { game, lfs, fork } = seed;
 const notification = 'Content/WBP_Notification.uasset';
@@ -69,6 +69,7 @@ for (const r of [game, lfs]) {
       await expect((await openGraph(page, 'Content/Stage.umap')).locator('.widget.added')).toHaveCount(1);
       await expect((await openGraph(page, 'Content/T_Checker.uasset')).locator('figure canvas')).toHaveCount(3);
       await expect((await openGraph(page, 'Content/WBP_HUD.uasset')).locator('.widget.removed')).toHaveCount(21);
+      await checkEnum(await openGraph(page, 'Content/DA_Sword.uasset'));
       await openGraph(page, 'Content/BT_Old.uasset');
       await expect(file(page, 'Content/BT_Old.uasset').getByText('There is no asset here any more, only a link to its new place: /Game/DialogueSystem/Blueprints/Dialogues/DialogueGraphs/BT_Dialogue_01.BT_Dialogue_01.')).toBeVisible();
       await expect(notShown(page, 'Content/BT_Old.uasset')).toBeVisible();
@@ -85,6 +86,12 @@ for (const r of [game, lfs]) {
       // It changed on main only.
       await expect(file(page, 'Content/WBP_HomeScreen.uasset')).toHaveCount(0);
       await expect(file(page, 'README.md').locator('.bluediff-button')).toHaveCount(0);
+    });
+
+    // Alone: the old design only draws the files near the window, and open graphs push the others away.
+    test('the names of an enumeration', async ({ page }) => {
+      await page.goto(request(r.repo, r.pull));
+      await checkEnum(await openGraph(page, 'Content/DA_Sword.uasset'));
     });
 
     test('opened from another tab of the page', async ({ page }) => {
@@ -123,6 +130,40 @@ for (const r of [game, lfs]) {
       const others = await page.locator('.bluediff-button').count();
       expect(others).toBe(1);
     });
+  });
+
+  const alone = (page: Page) => page.locator('.file-holder').filter({ has: page.locator('.blob-viewer') });
+  test(`the page of a file, ${kind}`, async ({ page }) => {
+    test.skip(r === lfs && noLfs);
+    const box = alone(page);
+    for (const ref of ['change', r.head]) {
+      await page.goto(`${r.repo}/-/blob/${ref}/Content/DA_Sword.uasset`);
+      await checkEnum(await openGraphIn(box));
+    }
+  });
+
+  test(`the page of a file with special characters, ${kind}`, async ({ page }) => {
+    test.skip(r === lfs && noLfs);
+    const box = alone(page);
+    await page.goto(`${r.repo}/-/blob/change/${r.special.split('/').map(encodeURIComponent).join('/')}`);
+    await expect((await openGraphIn(box)).locator('.node')).toHaveCount(83);
+    await box.getByRole('button', { name: 'Hide graph' }).click();
+    await expect(box.getByText(/^\s*Download \(/)).toBeVisible();
+  });
+
+  test(`the page of a file, from the list of files, ${kind}`, async ({ page }) => {
+    test.skip(r === lfs && noLfs);
+    const box = alone(page);
+    await page.goto(`${r.repo}/-/tree/change/Content`);
+    await page.evaluate(() => ((window as any).same = true));
+    await page.locator('.tree-content-holder, .tree-holder').getByRole('link', { name: 'DA_Sword.uasset' }).first().click();
+    await expect(box.locator('a[href*="/raw/"][href*="DA_Sword.uasset"]').first()).toBeAttached();
+    await checkEnum(await openGraphIn(box));
+    expect(await page.evaluate(() => (window as any).same)).toBe(true);
+    // No button on a page without an asset.
+    await page.goto(`${r.repo}/-/blob/change/README.md`);
+    await expect(box).toBeVisible();
+    await expect(page.locator('.bluediff-button')).toHaveCount(0);
   });
 
   test(`a merge request with a conflict, ${kind}`, async ({ page }) => {

@@ -10,6 +10,8 @@ const files: Record<string, string> = {
   'raw/before/Content/Both.uasset': '5.8_WBP_HomeScreen_v1',
   'raw/after/Content/Both.uasset': '5.8_WBP_HomeScreen',
   'raw/main/Content/Both.uasset': '5.8_WBP_HomeScreen_v3',
+  'raw/after/Content/Sword.uasset': '5.4_DA_Sword',
+  'raw/after/Content/Blueprint/Inventory/DataType/E_InventoryItemType.uasset': '5.4_E_DamageType',
   'raw/before/Content/Gone.uasset': '5.6_WBP_Notification_v1',
   'raw/after/Content/Gone.uasset': '5.6_WBP_Notification',
 };

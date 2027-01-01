@@ -5,6 +5,7 @@ import type { Summary } from '../diff/summary';
 import { queue } from '../parser/queue';
 import { el } from '../viewer/dom';
 import { isAsset, type Adapter, type FilePaths } from './adapter';
+import { besides } from './beside';
 import { linkTo, type Target } from './link';
 import type { Viewer } from './page';
 import { pageTheme } from './theme';
@@ -162,7 +163,7 @@ function createRow(file: FilePaths, page: string, adapter: Adapter, viewer: View
     button.setAttribute('aria-expanded', 'true');
     element.scrollIntoView({ block: 'start' });
     try {
-      await viewer.open(get, place, { address: linkTo(page, { path: file.newPath }), target });
+      await viewer.open(get, place, { address: linkTo(page, { path: file.newPath }), target }, besides(adapter, file));
       message.remove();
       element.scrollIntoView({ block: 'start' });
     } catch (e) {

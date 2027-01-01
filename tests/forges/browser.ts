@@ -114,6 +114,9 @@ export async function checkLink(page: Page, box: Locator) {
   await expect(again.locator('.node.selected').first()).toBeInViewport();
 }
 
+/** The value of an enumeration has the name that is in the enumeration's own file. */
+export const checkEnum = (sword: Locator | FrameLocator) => expect(sword.locator('tr', { hasText: 'E_InventoryItemType::' })).toContainText('E_InventoryItemType::Physical');
+
 /** A link to a file that is not in the page opens it in the list. */
 export async function checkLateLink(page: Page, path: string) {
   await page.evaluate((hash) => void (location.hash = hash), linkTo('', { path }));

@@ -6,7 +6,8 @@ import { findAdapter } from '../forge/adapters';
 import { useFallback } from '../forge/download';
 import { start, VIEWER_HEIGHT } from '../forge/page';
 import { pageTheme } from '../forge/theme';
-import type { FetchPart, FetchReply, ViewReply, ViewRequest } from './messages';
+import type { Lookup } from '../forge/beside';
+import type { FetchPart, FetchReply, FilesReply, FilesRequest, ViewReply, ViewRequest } from './messages';
 
 /** Asks the background script for the file, with the permissions of the extension. */
 useFallback((address) => {
@@ -26,14 +27,17 @@ useFallback((address) => {
 });
 
 /** Adds the frame to `place`, and gives it the files. */
-async function ask(frame: HTMLIFrameElement, place: HTMLElement, request: Omit<ViewRequest, 'theme'>): Promise<ViewReply> {
+async function ask(frame: HTMLIFrameElement, place: HTMLElement, request: Omit<ViewRequest, 'theme'>, lookup?: Lookup): Promise<ViewReply> {
   const address = chrome.runtime.getURL('view.html');
   const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
   frame.src = address;
   place.append(frame);
   await loaded;
   const { port1, port2 } = new MessageChannel();
-  const reply = new Promise<ViewReply>((resolve) => (port1.onmessage = ({ data }) => resolve(data)));
+  const reply = new Promise<ViewReply>((resolve) => (port1.onmessage = async ({ data }: MessageEvent<ViewReply | FilesRequest>) => {
+    if (!('packages' in data)) return resolve(data);
+    port1.postMessage({ files: (await lookup?.(data.from, data.packages)) ?? [] } satisfies FilesReply);
+  }));
   frame.contentWindow!.postMessage({ ...request, theme: pageTheme() }, new URL(address).origin, [port2]);
   const answer = await reply;
   if (answer.error) throw new Error(answer.error);
@@ -41,14 +45,14 @@ async function ask(frame: HTMLIFrameElement, place: HTMLElement, request: Omit<V
 }
 
 start(findAdapter(), {
-  async open(get, place, link) {
+  async open(get, place, link, lookup) {
     const versions = await get();
     const frame = document.createElement('iframe');
     frame.title = 'Blueprint graph';
     frame.className = 'bluediff-frame';
     // It needs its real width to place the graph, so it is not shown but takes its place.
     frame.style.cssText = `display: block; width: 100%; height: ${VIEWER_HEIGHT}; border: 0; visibility: hidden;`;
-    await ask(frame, place, { versions, link });
+    await ask(frame, place, { versions, link }, lookup);
     frame.style.visibility = '';
   },
   async about(get) {

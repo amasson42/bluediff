@@ -32,6 +32,10 @@ pub struct Model {
     /// The curves of these tables, to draw above them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub curves: Vec<Curve>,
+    /// Packages of the enumerations made in the editor that this file uses. Only their own files have the names that
+    /// people gave to "NewEnumerator1".
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub enums: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image: Option<Image>,
     /// What people should know about this view, such as what it leaves out.

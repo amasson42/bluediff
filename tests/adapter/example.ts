@@ -36,6 +36,9 @@ export function example(): Adapter | undefined {
     // 4. Download both versions. `download` answers `undefined` for a file that does not exist: here, one that was just added.
     versions,
 
+    // Can be left out: another asset of the same commit, for the names of enumerations.
+    beside: (_file, path) => download(`raw/${commit}/${path}`),
+
     // 5. Can be left out: which files does the forge say are in conflict, and what is their version in the target branch?
     conflicts: async () => new Set(conflicts?.split(' ')),
     async conflict(file) {

@@ -8,6 +8,8 @@ export interface Adapter {
   versions(file: FilePaths & Partial<ChangedFile>): Promise<Versions>;
   /** All changed files, also those that the page only loads later. `undefined` or nothing here: the page always has them all. Asked when somebody opens the list. */
   all?(): Promise<FilePaths[] | undefined>;
+  /** Downloads another asset of the repository, as it is in the new version of `file`. Without it, the values of enumerations keep their internal names. */
+  beside?(file: FilePaths & Partial<ChangedFile>, path: string): Promise<Blob | undefined>;
   /** The paths, in the target branch or in the pull request, that the forge says are in conflict. Asked once for each page with a changed file. */
   conflicts?(): Promise<Set<string>>;
   /** Downloads the three versions of a file in conflict. */

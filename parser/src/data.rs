@@ -1,6 +1,9 @@
 //! Assets that hold only data: structures, enumerations, curves, string tables, and data assets of any class.
 
+use std::collections::HashSet;
+
 use rust_uasset::object::{Extra, Object, StringTable};
+use rust_uasset::package::Package;
 use rust_uasset::property::{Property, StructValue, Value};
 
 use crate::convert::Source;
@@ -70,9 +73,12 @@ fn structure(src: &Source, o: &Object) -> Vec<Table> {
         if let Some(Value::Map(m)) = f.get("MetaData") {
             settings.extend(m.iter().map(|(k, v)| format!("{} = {}", src.value(k), src.value(v))));
         }
-        // The ID stays the same when the field gets another name.
+        let kind = field_type(src, f);
         let default = stored.map(|p| table::cell(src, &p.value)).unwrap_or_else(|| plain_text(&text("DefaultValue")));
-        (text("VarGuid"), vec![text("FriendlyName"), field_type(src, f), default, settings.join("\n")])
+        // As in every other asset.
+        let default = if default.starts_with("NewEnumerator") { format!("{kind}::{default}") } else { default };
+        // The ID stays the same when the field gets another name.
+        (text("VarGuid"), vec![text("FriendlyName"), kind, default, settings.join("\n")])
     });
     vec![table("Fields", &["Name", "Type", "Default", "Settings"], fields), about(src.text(editor.and_then(|e| e.prop("ToolTip"))))]
 }
@@ -121,6 +127,19 @@ fn enumeration(src: &Source, o: &Object) -> Vec<Table> {
         (name.to_string(), vec![label.to_string(), number.to_string(), name.to_string(), tooltip])
     });
     vec![table("Values", &["Name", "Number", "Internal name", "Tooltip"], rows), about(src.text(o.prop("EnumDescription")))]
+}
+
+/// A file has the package of each asset that it uses in its list of names, and "E_Color::NewEnumerator1" for a value.
+/// Nodes refer to the enumeration itself.
+pub fn used_enums(package: &Package) -> Vec<String> {
+    let mut used: HashSet<&str> = package.names.iter().filter_map(|n| n.split_once("::NewEnumerator")).map(|(name, _)| name).collect();
+    used.extend(package.imports.iter().filter(|i| i.class_name == "UserDefinedEnum").map(|i| i.object_name.as_str()));
+    let own = package.exports.iter().map(|e| e.object_name.as_str()).collect::<HashSet<_>>();
+    let is_used = |path: &&String| path.starts_with('/') && path.rsplit_once('/').is_some_and(|(_, name)| used.contains(name) && !own.contains(name));
+    let mut out: Vec<String> = package.names.iter().filter(is_used).cloned().collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 fn about(description: String) -> Table {

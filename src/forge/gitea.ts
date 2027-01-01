@@ -11,7 +11,9 @@ type Page =
   /** `before` is only known when it is in the address. */
   | { kind: 'commits'; repo: string; after: string; before?: string }
   /** Two branches, tags or commits, maybe of two forks. The page says which commits they are. */
-  | { kind: 'compare'; repo: string };
+  | { kind: 'compare'; repo: string }
+  /** The files of a branch, a tag or a commit. New versions go from one file to another without loading a page. */
+  | { kind: 'source'; repo: string };
 
 const SHA = '[0-9a-f]{7,64}';
 
@@ -29,6 +31,9 @@ export function giteaPage(path: string): Page | undefined {
   }
   // Names of branches can look like any address, but never have two dots.
   const compare = /^((?:\/[^/]+)*?\/[^/]+\/[^/]+)\/compare\/./.exec(path);
+  const source = /^((?:\/[^/]+)*?\/[^/]+\/[^/]+)\/src\/(?:branch|tag|commit)\/./.exec(path);
+  // A branch can be called like another kind of page: what comes first says which one it is.
+  if (source && !(compare && compare[1]!.length < source[1]!.length)) return { kind: 'source', repo: source[1]! };
   const commit = path.includes('..') ? null : new RegExp(`^(.*/[^/]+/[^/]+)/commit/(${SHA})/?$`).exec(path);
   if (commit) return /\/wiki$/.test(commit[1]!) ? undefined : { kind: 'commits', repo: commit[1]!, after: commit[2]! };
   return compare ? { kind: 'compare', repo: compare[1]! } : undefined;
@@ -38,6 +43,7 @@ export function gitea(): Adapter | undefined {
   const page = giteaPage(decodePath(location.pathname));
   if (!page) return undefined;
   const repo = encodePath(page.repo);
+  if (page.kind === 'source') return source(repo);
 
   const once = remember();
   const compared = page.kind === 'compare' ? comparedCommits(repo) : undefined;
@@ -59,6 +65,18 @@ export function gitea(): Adapter | undefined {
     if (page.kind === 'pull' && !page.until) return once('light', () => readDiff(`${repo}/pulls/${page.number}.diff`));
     if (page.kind === 'commits' && !page.before) return readDiff(`${repo}/commit/${page.after}.diff`);
     return undefined;
+  };
+
+  const head = async (file: Partial<ChangedFile>) => {
+    const until = page.kind === 'pull' ? page.until : undefined;
+    const shown = page.kind === 'commits' ? page.after : page.kind === 'compare' ? compared!.after : until ? await once('head', () => lastCommit(repo, (page as { number: string }).number)) : headCommit(file.box, repo);
+    if (!shown) throw notFound();
+    return shown;
+  };
+
+  const beside = async (file: Partial<ChangedFile>, path: string) => {
+    if (page.kind === 'compare') return atCommit(compared!.head, compared!.after, path, [repo]);
+    return atCommit(repo, page.kind === 'pull' && page.until ? page.until : await head(file), path);
   };
 
   const versions = async (file: FilePaths & Partial<ChangedFile>): Promise<Versions> => {
@@ -90,7 +108,7 @@ export function gitea(): Adapter | undefined {
     /** One side of a change in the whole pull request. */
     const side = async (entry: DiffEntry, old: boolean): Promise<Blob | undefined> => {
       if (old ? entry.added : entry.deleted) return undefined;
-      if (isOnlyMoved(entry)) return (await atCommit(repo, await head(), entry.newPath)) ?? Promise.reject(notFound());
+      if (isOnlyMoved(entry)) return (await atCommit(repo, await head(file), entry.newPath)) ?? Promise.reject(notFound());
       // For LFS files the diff only gives short IDs, which cannot be downloaded. It holds the pointers, so their full IDs can be computed.
       const [pointer, short] = old ? [entry.oldPointer, entry.oldId] : [entry.newPointer, entry.newId];
       const pointerId = pointer && blobId(pointer);
@@ -101,11 +119,6 @@ export function gitea(): Adapter | undefined {
       if (!id) throw notFound();
       return blob(id);
     };
-    const head = async () => {
-      const shown = page.until ? await once('head', () => lastCommit(repo, page.number)) : headCommit(file.box, repo);
-      if (!shown) throw notFound();
-      return shown;
-    };
 
     if (page.until) {
       // The page compares with the commit where the pull request starts, which it does not name. The whole pull request starts there too.
@@ -113,7 +126,7 @@ export function gitea(): Adapter | undefined {
         const entry = entries.find((e) => !e.added && e.oldPath === file.oldPath);
         if (entry) return side(entry, true);
         // A new file in the whole pull request was not there at the start. A file that is not in it is the same at the start and at the end.
-        return entries.some((e) => e.newPath === file.oldPath) ? undefined : atCommit(repo, await head(), file.oldPath);
+        return entries.some((e) => e.newPath === file.oldPath) ? undefined : atCommit(repo, await head(file), file.oldPath);
       };
       const [before, after] = await Promise.all([start(), atCommit(repo, page.until, file.newPath)]);
       if (!before && !after) throw notFound();
@@ -130,7 +143,7 @@ export function gitea(): Adapter | undefined {
     return { before, after };
   };
 
-  if (page.kind !== 'pull' || page.until) return { buttonClass: 'ui basic tiny button', files, all, versions };
+  if (page.kind !== 'pull' || page.until) return { buttonClass: 'ui basic tiny button', files, all, versions, beside };
 
   /** The first tab of the pull request lists the files in conflict, in all versions. The list of commits under it can be long, but it is one page. */
   const conflicts = async () => {
@@ -147,7 +160,36 @@ export function gitea(): Adapter | undefined {
     return { ...both, target: { name: branch.textContent.trim(), file: target }, request: 'Pull request' };
   };
 
-  return { buttonClass: 'ui basic tiny button', files, all, versions, conflicts, conflict };
+  return { buttonClass: 'ui basic tiny button', files, all, versions, beside, conflicts, conflict };
+}
+
+/** The page of one file, which has one version. A page with a list of files can become one. */
+function source(repo: string): Adapter {
+  /** The commit and the path that the page shows now. For a branch or a tag, its "Permalink" has them. */
+  const here = () => {
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('.file-header a[href*="/src/commit/"]')].map((link) => new URL(link.href).pathname);
+    for (const path of [location.pathname, ...links]) {
+      const found = new RegExp(`/src/commit/(${SHA})/(.+)$`).exec(path);
+      if (found && path.startsWith(`${repo}/src/commit/`)) return { commit: found[1]!, path: decodePath(found[2]!) };
+    }
+    return undefined;
+  };
+  const files = (): ChangedFile[] => {
+    const box = document.querySelector<HTMLElement>('.non-diff-file-content');
+    const [actions, body] = [box?.querySelector<HTMLElement>('.file-header-right'), box?.querySelector<HTMLElement>('.file-view')];
+    const path = actions && body ? here()?.path : undefined;
+    return box && actions && body && isAsset(path) ? [{ box, actions, body, oldPath: path!, newPath: path! }] : [];
+  };
+  const beside = async (_file: unknown, path: string) => {
+    const shown = here();
+    return shown && stored(repo, `commit/${shown.commit}/${encodePath(path)}`, []);
+  };
+  const versions = async (file: FilePaths): Promise<Versions> => {
+    const after = await beside(file, file.newPath);
+    if (!after) throw notFound();
+    return { after };
+  };
+  return { buttonClass: 'ui mini basic button', files, versions, beside };
 }
 
 const findEntry = (entries: DiffEntry[], { oldPath, newPath }: { oldPath: string; newPath: string }) => entries.find((e) => e.newPath === newPath && e.oldPath === oldPath);

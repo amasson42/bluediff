@@ -134,6 +134,7 @@ pub fn model(asset: &Asset) -> Result<Model, ReadError> {
         tree_title: content.tree_title,
         tables: content.tables,
         curves: content.curves,
+        enums: data::used_enums(&asset.package),
         image: content.image,
         notes,
         warnings,
